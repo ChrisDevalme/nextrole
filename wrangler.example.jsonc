@@ -1,0 +1,16 @@
+{
+  // Copy this file to wrangler.jsonc and use the name of your existing Worker.
+  "name": "nextrole",
+  "main": "dist/server/index.js",
+  "compatibility_date": "2026-11-26",
+  "workers_dev": true,
+  "preview_urls": false,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "nextrole",
+      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID",
+      "migrations_dir": "drizzle"
+    }
+  ]
+}

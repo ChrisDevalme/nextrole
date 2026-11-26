@@ -51,3 +51,30 @@ The keyed providers run only when you search or load another page. Your provider
 Sites handles authentication and supplies a signed-in account ID at the hosting boundary. D1 records use that ID as their owner. NextRole checks ownership server-side and uses the selected account to separate browser copies. It stores job-search data and does not store provider passwords or OAuth tokens. The Sites identity headers are trusted only behind the verified Sites gateway. A separate hosting provider must verify user identity instead of trusting headers sent by a browser.
 
 Keep Sites sign-in if it fits your public audience. Dedicated **Sign in with Google** or **Sign in with LinkedIn** buttons would need a supported identity host, provider app registration, verified callback and session handling, and account linking. Plan account migration before changing identity providers because existing D1 records use Sites-specific IDs. Before opening access, add per-account provider quotas, account deletion and export, and verify the job providers’ terms for the new audience.
+
+## Deploy independently with Cloudflare Access
+
+Use a Cloudflare **Worker** deployment for this option. The build bundles the frontend directly into the Worker so the request reaches it with the Cloudflare Access execution context. If your existing deployment is a Pages project or a static-assets-only Worker, deploy this Worker entry point instead.
+
+1. In Cloudflare One, go to **Integrations → Identity providers** and add **One-time PIN**. This lets invited users authenticate by email.
+2. In **Workers & Pages → your NextRole Worker → Access**, select **Protect this Worker behind Access** and **All traffic**. In the resulting Access application, use an **Allow** policy that includes your email and your invited friends' email addresses, and enable One-time PIN as a login method. Remove any broad Allow or Bypass policies from this application if it should be invite-only.
+3. In Cloudflare, create or identify your D1 database. Copy `wrangler.example.jsonc` to `wrangler.jsonc`. Set the exact existing Worker name, D1 database name and ID, and keep the binding name **DB**. If you already have a Wrangler config, merge these fields while retaining your existing routes and configuration. Do not configure a separate static assets binding for this build.
+4. From the repository, run the following commands. If you have already applied the migrations by another method, inspect the database and migration history before reapplying them.
+
+   ```sh
+   npm ci
+   npm test
+   npm run build
+   npx wrangler login
+   npx wrangler d1 migrations apply DB --remote
+   npx wrangler deploy
+   ```
+
+   For a GitHub-connected Workers build, use `npm run build` as the build command and `npx wrangler deploy` as the deploy command once the Wrangler configuration is available to the build.
+
+5. Open the Worker's production URL in a private browser window. Cloudflare should present the email code prompt before NextRole loads. After signing in, verify **Settings → Account** displays your email, confirm **Save to cloud** and **Restore from cloud** work, and test **Sign out**. Reopen the production URL to see the Cloudflare prompt again. Friends use that same URL with their allowlisted emails.
+6. To carry over your old workspace, export its JSON backup from the Sites deployment, import it on the Cloudflare deployment, and save it to cloud. The two deployments use different account IDs and database bindings.
+
+If Cloudflare displays the email prompt but NextRole still displays a ChatGPT button, the Worker is likely running the previous build. If NextRole says Cloudflare did not authenticate the request, check that the Access policy protects the exact hostname and the Worker is deployed without a separate assets router. If sign-in works but cloud save fails, verify the **DB** binding and applied migrations.
+
+References: [Worker Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/), [one-time PIN](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/), [D1 setup](https://developers.cloudflare.com/d1/get-started/).

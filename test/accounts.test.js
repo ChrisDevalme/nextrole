@@ -66,6 +66,7 @@ test("the session endpoint reports the platform account and rejects anonymous us
   assert.deepEqual(await sessionApi(request({ owner: "owner-a" })).json(), {
     id: "owner-a",
     email: "",
+    provider: "chatgpt",
   });
 });
 
