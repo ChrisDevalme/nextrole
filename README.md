@@ -23,3 +23,11 @@ After deployment, open Settings while signed in. Export a JSON backup for safeke
 - **AI.** Keep the existing drafts and keyword matching as the default. Put any optional AI generation behind a server endpoint with per-user limits, explicit invocation, and draft review. Start within a free allocation, handle exhaustion by returning the standard draft, and measure output quality before adopting paid models. Do not send saved resumes to an AI provider automatically.
 
 Reference quotas and pricing: [Workers](https://developers.cloudflare.com/workers/platform/pricing/), [D1](https://developers.cloudflare.com/d1/platform/pricing/), and [Workers AI](https://developers.cloudflare.com/workers-ai/platform/pricing/).
+
+## Google Jobs
+
+Set `SERPAPI_API_KEY` as a **secret** in the private Sites runtime configuration. Use a SerpApi account with a search allowance that fits your budget. The Worker uses SerpApi’s Google Jobs endpoint and keeps the key out of browser requests and results.
+
+In **Find jobs**, select **Google Jobs**, enter a title and optional location, and select **Search**. **Load more Google Jobs** requests another provider page. The site caps Google Jobs requests at 60 in each UTC calendar month, including retries and failed upstream calls. The public job-feed refresh does not use SerpApi. Google Jobs displays pay and age when provided. Salary and posting-date filters apply only to the public feeds.
+
+The local SQLite server does not expose the Google Jobs search route. Test a live search on the hosted Worker after setting the secret.

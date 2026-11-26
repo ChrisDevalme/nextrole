@@ -12,11 +12,13 @@ const assets=Object.fromEntries(await Promise.all(paths.map(async path=>[
   {type:types[extname(path)],body:await readFile(new URL(path,client),'utf8')},
 ])));
 const validation=await readFile(new URL('modules/workspace-schema.js',client),'utf8');
+const googleJobs=await readFile(new URL('worker/google-jobs.js',root),'utf8');
 const worker=await readFile(new URL('worker/index.js',root),'utf8');
 const output=new URL('server/index.js',client);
 await mkdir(dirname(fileURLToPath(output)),{recursive:true});
 await writeFile(output,[
   'const assets = '+JSON.stringify(assets)+';',
   validation.replace('export function','function'),
+  googleJobs,
   worker.replace(/^import .*;\n/gm,''),
 ].join('\n'));

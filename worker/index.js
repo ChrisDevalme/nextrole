@@ -11,8 +11,8 @@ function json(data,status=200){
   return Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 }
 
-async function readBody(request){
-  if(!request.body || Number(request.headers.get('Content-Length'))>maxBytes)return null;
+async function readBody(request,limit=maxBytes){
+  if(!request.body || Number(request.headers.get('Content-Length'))>limit)return null;
   const reader=request.body.getReader();
   const decoder=new TextDecoder();
   let size=0;
@@ -21,7 +21,7 @@ async function readBody(request){
     const {done,value}=await reader.read();
     if(done)break;
     size+=value.byteLength;
-    if(size>maxBytes){
+    if(size>limit){
       await reader.cancel();
       return null;
     }
@@ -63,6 +63,7 @@ async function workspaceApi(request, database, origin){
 export default {
   fetch(request,env){
     const {pathname,origin}=new URL(request.url);
+    if(pathname==='/api/google-jobs')return googleJobsApi(request,env,origin);
     if(pathname==='/api/workspace')return workspaceApi(request,env.DB,origin);
     if(request.method!=='GET'&&request.method!=='HEAD')return new Response(null,{status:405});
     const asset=Object.hasOwn(assets,pathname)?assets[pathname]:null;
