@@ -2,6 +2,12 @@
   "name": "nextrole",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" },
-  "scripts": { "start": "node server/index.js", "test": "node --test" }
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test",
+    "build": "node scripts/build-worker.js"
+  }
 }

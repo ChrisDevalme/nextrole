@@ -1,6 +1,6 @@
 # NextRole
 
-NextRole is a job-search workspace with independent modules for feed adapters and caching, search, outreach drafts, skill matching, and workspace storage. The hosted edition still works as a static site.
+NextRole is a job-search workspace with independent modules for feed adapters and caching, search, outreach drafts, skill matching, and workspace storage. The hosted edition serves the frontend and a workspace API from a Sites Worker.
 
 ## Run locally
 
@@ -8,11 +8,17 @@ Use Node.js 24 or newer. Run `npm start` and open [http://localhost:4173](http:/
 
 In **Settings**, export or import a workspace JSON backup. When served locally, Settings can also save and restore a SQLite backup in `.nextrole/workspace.sqlite`. Saving is explicit. Browser data belongs to the current origin. To move it from the hosted site to local development, export it on the hosted site and import it locally. Backups contain private application and resume data.
 
+## Build and deploy
+
+Run `npm run build` to generate the Worker bundle. Sites applies the SQL migration under `drizzle/` before deploying the Worker. The local SQLite server uses the same workspace schema via the local migration. Configure the hosted site as private and let Sites supply the authenticated user ID. Do not expose this entry point on a host that accepts these identity headers directly from visitors.
+
+After deployment, open Settings while signed in. Export a JSON backup for safekeeping, then use **Save to cloud** on the browser holding your existing data. On another device, sign into the same account and choose **Restore from cloud**. Restore replaces the open browser workspace. Cloud storage keeps the latest explicitly saved copy.
+
 ## Architecture and cost
 
 - **Current UI.** Native ES modules preserve zero-build hosting. React and TypeScript are the next frontend step when feature screens need shared components or typed data contracts. Migrate one feature at a time.
 - **Current database.** SQLite stores a versioned workspace snapshot for one local owner. Revision checks reject concurrent overwrites. The snapshot makes it straightforward to import browser data before introducing per-record editing.
-- **Hosted accounts.** Use Sites sign-in to establish the user ID server-side and D1 to store each user's data. Keep application records, tasks, resume versions, and outreach associated with an owner. Move from snapshots to individual rows before enabling automatic multi-device writes. Hosted authentication and database bindings are separate deployment work.
+- **Hosted accounts.** Use Sites sign-in to establish the user ID server-side and D1 to store each user's data. Keep application records, tasks, resume versions, and outreach associated with an owner. Move from snapshots to individual rows before enabling automatic multi-device writes. The hosted Worker reads the identity supplied by Sites and uses a D1 binding named DB. Saves and restores are explicit in Settings, with SQLite used for local development. A new browser starts with its own local state until the user chooses Restore from cloud.
 - **Job search.** Keep the public feed adapters and add a shared cache with daily refresh when the hosted backend is ready. Paid aggregators are optional and should earn their cost by improving relevant coverage.
 - **AI.** Keep the existing drafts and keyword matching as the default. Put any optional AI generation behind a server endpoint with per-user limits, explicit invocation, and draft review. Start within a free allocation, handle exhaustion by returning the standard draft, and measure output quality before adopting paid models. Do not send saved resumes to an AI provider automatically.
 

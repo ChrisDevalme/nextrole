@@ -3,8 +3,10 @@ export const localDatabase = ['127.0.0.1', 'localhost'].includes(location.hostna
 
 async function request(options){
   const response = await fetch(endpoint, options);
-  if(response.status === 409)throw new Error('This backup changed in another tab. Reload Settings and try again.');
-  if(!response.ok)throw new Error('The local database could not complete the request.');
+  if(!response.ok){
+    const result=await response.json().catch(()=>null);
+    throw new Error(result?.error||'The database could not complete the request.');
+  }
   return response.json();
 }
 

@@ -69,13 +69,14 @@ function resume(){return `<h1>Resume studio</h1><p class="muted">Keep a master r
 function planner(){return `<h1>Planner</h1><p class="muted">Schedule applications, follow-ups, interview prep, and skill practice.</p><div class="grid"><section class="panel"><h2>Your tasks</h2>${taskRows(sortedTasks())}</section><section class="panel"><h2>Add a task</h2>${taskForm()}</section></div>`;}
 function taskForm(job='',title=''){return `<form id="task-form" class="stack"><label>Task<input name="title" required maxlength="160" value="${esc(title)}"></label><label>Due date<input type="date" name="date"></label><label>Related job<select name="job"><option value="">None</option>${jobOptions(job)}</select></label><div><button>Save task</button></div></form>`;}
 function settings(){
+  const database=localDatabase?'SQLite':'cloud';
   return `<h1>Settings</h1><div class="grid"><section class="panel"><h2>Profile</h2>
   <form id="settings-form" class="stack"><label>Display name<input name="name" maxlength="120" value="${esc(state.profile?.name)}"></label><div><button>Save profile</button></div></form></section>
   <section class="panel"><h2>Workspace data</h2><p>Export applications, contacts, resumes, and tasks as a JSON backup.</p>
   <div class="actions"><button class="secondary" data-act="export-workspace">Export backup</button>
-  ${localDatabase?'<button class="secondary" data-act="backup-workspace">Save to SQLite</button><button class="secondary" data-act="restore-workspace">Restore from SQLite</button>':''}</div>
+  <button class="secondary" data-act="backup-workspace">Save to ${database}</button><button class="secondary" data-act="restore-workspace">Restore from ${database}</button></div>
   <label class="stack">Import a JSON backup<input type="file" id="import-workspace" accept=".json,application/json"></label>
-  ${localDatabase?'<p class="muted feed-status">SQLite backups are stored on this computer. Save a backup again after making changes.</p>':''}</section></div>`;
+  ${localDatabase?'<p class="muted feed-status">SQLite backups are stored on this computer. Save a backup again after making changes.</p>':'<p class="muted feed-status">Cloud backups belong to your signed-in account. Save after making changes, then restore on another device to open that copy.</p>'}</section></div>`;
 }
 function exportWorkspace(){
   const link=document.createElement('a');
@@ -86,18 +87,19 @@ function exportWorkspace(){
 }
 async function manageBackup(action,button){
   button.disabled=true;
+  const database=localDatabase?'SQLite':'cloud';
   try{
     const backup=await readBackup();
     if(action==='backup-workspace'){
-      if(backup.workspace&&!confirm('Replace the existing SQLite backup with this workspace?'))return;
+      if(backup.workspace&&!confirm('Replace the existing '+database+' backup with this workspace?'))return;
       await writeBackup(state,backup.revision);
-      notify('Workspace saved to SQLite.');
+      notify('Workspace saved to '+database+'.');
     }else if(!isWorkspace(backup.workspace)){
       notify('No workspace backup is available.');
-    }else if(confirm('Replace this browser’s workspace with the SQLite backup?')){
+    }else if(confirm('Replace this browser’s workspace with the '+database+' backup?')){
       replaceWorkspace(backup.workspace);
       render();
-      notify('Workspace restored from SQLite.');
+      notify('Workspace restored from '+database+'.');
     }
   }catch(error){notify(error.message);}
   finally{button.disabled=false;}
@@ -154,7 +156,7 @@ document.addEventListener('click',async event=>{
   const job=findJob(id);
   if(act==='add')editJob();
   if(act==='export-workspace')exportWorkspace();
-  if(localDatabase&&['backup-workspace','restore-workspace'].includes(act))await manageBackup(act,button);
+  if(['backup-workspace','restore-workspace'].includes(act))await manageBackup(act,button);
   if(act==='close')modal.close();
   if(act==='detail')detail(job);
   if(act==='edit')editJob(job);
