@@ -11,7 +11,8 @@ const key = 'nextrole-v1';
 let saved;
 try { saved = JSON.parse(localStorage.getItem(key)); } catch {}
 const state = saved ?? {jobs:starter,tasks:[],base:'',variants:{},linkedin:''};
-const feedKey = 'nextrole-remote-ok-v1';
+const feedKey = 'nextrole-remote-ok-v2';
+const searchKey = 'nextrole-search-v1';
 const refreshInterval = 24 * 60 * 60 * 1000;
 let snapshot = {jobs:[], updatedAt:0};
 try {
@@ -19,7 +20,10 @@ try {
   if (Array.isArray(cached?.jobs) && Number.isFinite(cached.updatedAt)) snapshot = cached;
 } catch {}
 let feedError = '', refreshing = false, nextAttempt = 0;
-let query = '', locationQuery = '', freshOnly = false, trackerFilter = 'All', toastTimer;
+const defaultTitle = 'Software Engineer';
+let search = {keyword:defaultTitle,location:'',minPay:'',maxPay:'',fresh:false};
+try {search = {...search,...JSON.parse(localStorage.getItem(searchKey))};} catch {}
+let trackerFilter = 'All', toastTimer;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const safe = value => {try { const url=new URL(value); return ['https:','http:'].includes(url.protocol)?url.href:''; } catch {return '';}};
 const urlLink = (url,label)=>safe(url)?`<a class="button secondary" href="${esc(safe(url))}" target="_blank" rel="noopener noreferrer">${label}</a>`:'';
@@ -39,28 +43,50 @@ function jobRows(jobs){return jobs.length?jobs.map(job=>`<div class="row"><div c
 function taskRows(tasks){return tasks.length?tasks.map(task=>`<div class="row"><label class="check"><input type="checkbox" data-task="${esc(task.id)}" ${task.done?'checked':''}><span class="${task.done?'task-done':''}">${esc(task.title)}<br><small>${day(task.date)}${findJob(task.job)?' · '+esc(findJob(task.job).company):''}</small></span></label><button class="secondary" data-act="remove-task" data-id="${esc(task.id)}">Remove</button></div>`).join(''):'<p class="empty">No tasks scheduled.</p>';}
 const sortedTasks=()=>[...state.tasks].sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'));
 function overview(){return `<section class="hero"><div class="eyebrow">Your job search</div><h1>Make your next move.</h1><p>Find opportunities, build relationships, and keep every application moving.</p><a class="button" href="#discover">Explore jobs</a></section><section class="stats" aria-label="Application counts">${statuses.slice(0,4).map(status=>`<div class="card"><small>${status==='Interview'?'Interviews':status==='Offer'?'Offers':status}</small><strong class="stat">${state.jobs.filter(job=>job.status===status).length}</strong></div>`).join('')}</section><div class="grid"><section class="panel"><div class="heading"><h2>Recent applications</h2><a href="#tracker">View all</a></div>${jobRows(state.jobs.slice(0,5))}</section><section class="panel"><div class="heading"><h2>Coming up</h2><a href="#planner">Open planner</a></div>${taskRows(sortedTasks().filter(task=>!task.done).slice(0,4))}</section></div>`;}
+const words = value=>String(value||'').toLowerCase().match(/[a-z0-9]+/g)||[];
+const engineeringTitle = /\b(?:software|full[ -]?stack|front[ -]?end|back[ -]?end|web|mobile|platform|devops|sre|ios|android|application)\b.*\b(?:engineer|developer)s?\b|\b(?:engineer|developer)s?\b.*\b(?:software|front[ -]?end|back[ -]?end|full[ -]?stack|mobile|platform|web|devops|ios|android)\b/i;
+const formatPay = amount=>new Intl.NumberFormat(undefined,{maximumFractionDigits:0}).format(amount);
+const payValue = amount=>Number.isFinite(Number(amount))&&Number(amount)>0?Number(amount):null;
+function payLabel(job){
+  if(job.minPay && job.maxPay && job.minPay!==job.maxPay)return formatPay(job.minPay)+'–'+formatPay(job.maxPay);
+  if(job.minPay)return (job.maxPay?'':'From ')+formatPay(job.minPay);
+  return job.maxPay?'Up to '+formatPay(job.maxPay):'Salary unavailable';
+}
 function matchingJobs() {
-  const terms = [query, locationQuery].map(value=>value.trim().toLowerCase());
+  const title = words(search.keyword);
+  const location = words(search.location);
+  const min = Number(search.minPay);
+  const max = Number(search.maxPay);
   const cutoff = Date.now() - refreshInterval;
   return snapshot.jobs.filter(job=>{
-    const searchText = [job.title,job.company,job.location,job.description,...job.tags].join(' ').toLowerCase();
-    return searchText.includes(terms[0]) && job.location.toLowerCase().includes(terms[1]) && (!freshOnly || job.postedAt >= cutoff);
+    const titleWords = words(job.title);
+    const locationWords = words(job.location);
+    const titleMatch = title.every(term=>titleWords.some(word=>word.startsWith(term)));
+    const relatedEngineering = title.join(' ')==='software engineer' && engineeringTitle.test(job.title);
+    const salaryMatch = (!min || (job.maxPay ?? job.minPay) >= min) && (!max || ((job.minPay ?? job.maxPay)>0 && (job.minPay ?? job.maxPay)<=max));
+    return (titleMatch || relatedEngineering) && location.every(term=>locationWords.some(word=>word.startsWith(term))) && salaryMatch && (!search.fresh || job.postedAt >= cutoff);
   });
 }
 function discover(){
   const jobs = matchingJobs();
-  const params = new URLSearchParams();
-  if(query.trim()) params.set('keywords',query.trim());
-  if(locationQuery.trim()) params.set('location',locationQuery.trim());
-  const google = new URLSearchParams({q:[query.trim(),'jobs',locationQuery.trim()].filter(Boolean).join(' ')});
+  const {keyword,location,minPay,maxPay,fresh}=search;
+  const params = new URLSearchParams({keywords:keyword,location});
+  const google = new URLSearchParams({q:[keyword||'jobs',location].filter(Boolean).join(' '),udm:'8'});
   const updated = snapshot.updatedAt ? new Date(snapshot.updatedAt).toLocaleString() : '';
-  const resultStatus = jobs.length ? jobs.length+' matching '+(jobs.length===1?'job':'jobs')+'.' : 'No jobs match these filters.';
+  const resultStatus = jobs.length ? jobs.length+' matching '+(jobs.length===1?'job':'jobs')+'.' : 'No Remote OK jobs match these filters. Try a broader title or open Google Jobs.';
   const status = refreshing ? 'Checking for new listings…' : feedError || (updated ? resultStatus : 'The feed has not loaded yet.');
-  return `<h1>Find jobs</h1><p class="muted">Browse recent remote openings or search other boards for roles near you.</p><div class="grid"><section class="panel"><div class="heading"><h2>Remote OK jobs</h2><button class="secondary" data-act="refresh" ${refreshing?'disabled':''}>Refresh now</button></div>
-  <form id="search-form" class="stack"><label>Keyword<input name="keyword" value="${esc(query)}" placeholder="Title, company, or skill"></label><label>Location or eligibility<input name="location" value="${esc(locationQuery)}" placeholder="e.g. United States or Worldwide"></label><label class="check filter-check"><input type="checkbox" name="fresh" ${freshOnly?'checked':''}>Posted in the last 24 hours</label><div><button>Apply filters</button></div></form>
+  return `<h1>Find jobs</h1><p class="muted">Search for your next role and save promising listings to Applications.</p>
+  <section class="panel"><h2>Job search</h2><form id="search-form" class="stack"><div class="search-fields">
+  <label>Job title<input name="keyword" value="${esc(keyword)}" placeholder="Any job title"></label>
+  <label>Location<input name="location" value="${esc(location)}" placeholder="City, country, or remote"></label>
+  <label>Minimum salary<input type="number" name="minPay" value="${esc(minPay)}" min="1" step="1" placeholder="e.g. 100000"></label>
+  <label>Maximum salary<input type="number" name="maxPay" value="${esc(maxPay)}" min="1" step="1" placeholder="Any maximum"></label></div>
+  <label class="check filter-check"><input type="checkbox" name="fresh" ${fresh?'checked':''}>Posted in the last 24 hours</label><div><button>Apply and remember filters</button></div></form>
+  <p class="muted feed-status">Salary and posting-date filters apply to Remote OK. Salary uses the board’s reported figures and excludes unlisted pay when a range is set.</p></section>
+  <div class="grid"><section class="panel"><div class="heading"><h2>Remote OK results</h2><button class="secondary" data-act="refresh" ${refreshing?'disabled':''}>Refresh now</button></div>
   <p class="muted feed-status" role="status">${esc(status)}${updated?'<br>Last updated '+esc(updated):''}</p>
-  ${jobs.map(job=>`<div class="row"><div><h3>${esc(job.title)}</h3><small>${esc(job.company)} · ${esc(job.location)}${job.postedAt?' · '+esc(new Date(job.postedAt).toLocaleDateString()):''}</small></div><div class="inline">${urlLink(job.url,'View on Remote OK')}<button data-act="import" data-id="${esc(job.id)}" ${alreadySaved(job)?'disabled':''}>${alreadySaved(job)?'Saved':'Save'}</button></div></div>`).join('')}</section>
-  <section class="panel guide"><h2>Search other boards</h2><p>Use the same keyword and location to look for remote, hybrid, or on-site roles.</p><div class="actions">${urlLink('https://www.google.com/search?'+google,'Google Jobs')}${urlLink('https://www.linkedin.com/jobs/search/?'+params,'LinkedIn Jobs')}${urlLink('https://www.indeed.com/jobs?'+new URLSearchParams({q:query,l:locationQuery}),'Indeed')}</div><button data-act="add">Add a posting</button><p class="muted feed-status">Remote OK refreshes every 24 hours while NextRole is open and checks again when you return.</p></section></div>`;
+  ${jobs.map(job=>`<div class="row"><div><h3>${esc(job.title)}</h3><small>${esc(job.company)} · ${esc(job.location)}${job.postedAt?' · '+esc(new Date(job.postedAt).toLocaleDateString()):''}<br>${esc(payLabel(job))}</small></div><div class="inline">${urlLink(job.url,'View on Remote OK')}<button data-act="import" data-id="${esc(job.id)}" ${alreadySaved(job)?'disabled':''}>${alreadySaved(job)?'Saved':'Save'}</button></div></div>`).join('')}</section>
+  <section class="panel guide"><h2>Search Google Jobs</h2><p>Use your title and location to find remote, hybrid, and on-site roles. Save a posting here to track it.</p><div class="actions"><a class="button" href="https://www.google.com/search?${esc(google)}" target="_blank" rel="noopener noreferrer">Open Google Jobs</a>${urlLink('https://www.linkedin.com/jobs/search/?'+params,'LinkedIn Jobs')}${urlLink('https://www.indeed.com/jobs?'+new URLSearchParams({q:keyword,l:location}),'Indeed')}</div><button class="secondary" data-act="add">Add a posting</button><p class="muted feed-status">Remote OK refreshes every 24 hours while NextRole is open and checks again when you return.</p></section></div>`;
 }
 const alreadySaved = job=>state.jobs.some(item=>item.id===job.id||safe(item.url)===job.url);
 function tracker(){return `<h1>Applications</h1><p class="muted">Track each opportunity from saved posting to offer.</p><section class="panel"><div class="heading"><label class="inline">Stage <select id="tracker-filter">${['All',...statuses].map(status=>`<option ${status===trackerFilter?'selected':''}>${status}</option>`).join('')}</select></label>${state.jobs.some(job=>job.source==='Sample')?'<button class="secondary" data-act="remove-demo">Remove sample jobs</button>':''}</div>${jobRows(state.jobs.filter(job=>trackerFilter==='All'||job.status===trackerFilter))}</section>`;}
@@ -107,7 +133,7 @@ function parseRemoteJobs(payload) {
     const postedAt = Date.parse(row.date) || (Number(row.epoch)*1000) || 0;
     jobs.set(id,{id,title:row.position,company:row.company,location:row.location||'Remote · eligibility in posting',
       description:htmlToText(String(row.description||'')),tags:Array.isArray(row.tags)?row.tags:[],
-      postedAt,url,source:'Remote OK',status:'Saved',contacts:[],log:[]});
+      minPay:payValue(row.salary_min),maxPay:payValue(row.salary_max),postedAt,url,source:'Remote OK',status:'Saved',contacts:[],log:[]});
   }
   return [...jobs.values()].sort((a,b)=>b.postedAt-a.postedAt);
 }
@@ -121,6 +147,8 @@ function renderFeed() {
   const updated=document.querySelector('#search-form');
   updated.elements.keyword.value=draft.keyword;
   updated.elements.location.value=draft.location;
+  updated.elements.minPay.value=draft.minPay;
+  updated.elements.maxPay.value=draft.maxPay;
   updated.elements.fresh.checked=Boolean(draft.fresh);
   if(filters.contains(active) && active.name)updated.elements[active.name]?.focus();
 }
@@ -167,9 +195,13 @@ document.addEventListener('submit',event=>{
   event.preventDefault();
   if(form.id==='search-form'){
     const filters=formData(form);
-    query=filters.keyword;
-    locationQuery=filters.location;
-    freshOnly=Boolean(filters.fresh);
+    if(filters.minPay && filters.maxPay && Number(filters.minPay)>Number(filters.maxPay)){
+      notify('Minimum salary must be at or below maximum salary.');
+      form.elements.maxPay.focus();
+      return;
+    }
+    search={...filters,keyword:filters.keyword.trim(),location:filters.location.trim(),fresh:Boolean(filters.fresh)};
+    try {localStorage.setItem(searchKey,JSON.stringify(search));}catch {notify('Filters are applied for this visit. Browser storage is unavailable.');}
     render();
     return;
   }
