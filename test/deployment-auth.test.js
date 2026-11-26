@@ -69,7 +69,9 @@ test("standalone accounts require a verified Supabase user", async (t) => {
   t.mock.method(globalThis, "fetch", async (url, options) => {
     assert.equal(url, project + "/auth/v1/user");
     assert.equal(options.headers.apikey, "sb_publishable_test");
-    assert.equal(options.redirect, "error");
+    assert.equal(options.redirect, "manual");
+    if (options.headers.Authorization === "Bearer redirected")
+      return Response.redirect("https://example.test/");
     if (options.headers.Authorization === "Bearer invalid")
       return new Response(null, { status: 401 });
     const verified = options.headers.Authorization === "Bearer verified";
@@ -79,6 +81,10 @@ test("standalone accounts require a verified Supabase user", async (t) => {
       email_confirmed_at: verified ? "2026-11-26T00:00:00Z" : null,
     });
   });
+  await assert.rejects(
+    authenticateRequest(request(worker, "redirected"), provider, env),
+    /Authentication verification unavailable/,
+  );
   for (const token of ["invalid", "unconfirmed"]) {
     assert.equal(
       sessionApi(

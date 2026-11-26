@@ -39,7 +39,7 @@ export async function authenticateRequest(request, provider, env) {
   if (config && token?.startsWith("Bearer ") && token.length <= 8192) {
     const response = await fetch(config.url + "/auth/v1/user", {
       headers: { apikey: config.publishableKey, Authorization: token },
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(8000),
     });
     if (response.ok) {
