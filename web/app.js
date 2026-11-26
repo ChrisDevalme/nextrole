@@ -1,4 +1,9 @@
-import { loadSession, session, showSignIn } from "./modules/session.js";
+import {
+  accountPanel,
+  loadSession,
+  session,
+  showSignIn,
+} from "./modules/session.js";
 import { onDemandSources, searchJobSource } from "./modules/job-search-api.js";
 import {
   state,
@@ -652,6 +657,7 @@ async function start() {
       ...JSON.parse(localStorage.getItem(accountSearchKey)),
     };
   } catch {}
+  document.querySelector("#header-account").innerHTML = accountPanel();
   document.querySelector("#workspace-header").hidden = false;
   window.addEventListener("hashchange", () => {
     if (modal.open) modal.close();

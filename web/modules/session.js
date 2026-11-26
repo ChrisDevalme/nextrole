@@ -53,9 +53,9 @@ export function accountPanel() {
   if (localMode) return '<p class="muted">Local development workspace</p>';
   const button =
     session.provider === "supabase"
-      ? '<button type="button" class="secondary" id="public-sign-out">Sign out</button><p role="status" id="sign-out-status"></p>'
-      : `<a href="${sitesSignOut}" target="_top">Sign out</a>`;
-  return `<p class="muted">Signed in${session.email ? " as " + esc(session.email) : ""}</p>${button}`;
+      ? '<button type="button" class="secondary" data-sign-out>Sign out</button><span role="status" class="sign-out-status"></span>'
+      : `<a class="button secondary" href="${sitesSignOut}" target="_top">Sign out</a>`;
+  return `<div class="account-panel"><span class="muted account-identity">Signed in${session.email ? " as " + esc(session.email) : ""}</span>${button}</div>`;
 }
 
 export function showSignIn({ signedIn = false, failed = false } = {}) {
@@ -83,15 +83,21 @@ export function showSignIn({ signedIn = false, failed = false } = {}) {
     }</section>`;
 }
 
+let signingOut = false;
 document.addEventListener("click", async (event) => {
-  const button = event.target.closest("#public-sign-out");
-  if (!button) return;
+  const button = event.target.closest("[data-sign-out]");
+  if (!button || signingOut) return;
+  signingOut = true;
   button.disabled = true;
+  const status = button
+    .closest(".account-panel")
+    .querySelector(".sign-out-status");
+  status.textContent = "";
   try {
     await signOutPublicAccount();
   } catch {
-    document.querySelector("#sign-out-status").textContent =
-      "Could not sign out. Try again.";
+    status.textContent = "Could not sign out. Try again.";
     button.disabled = false;
+    signingOut = false;
   }
 });

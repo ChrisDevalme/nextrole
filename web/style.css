@@ -480,3 +480,32 @@ select:focus-visible {
   margin: 10vh auto;
   padding: 32px;
 }
+
+.account-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.account-identity {
+  overflow-wrap: anywhere;
+}
+.header-account {
+  min-width: 0;
+}
+.header-account .account-panel {
+  justify-content: flex-end;
+  text-align: right;
+}
+.sign-out-status:empty {
+  display: none;
+}
+#workspace-header {
+  gap: 12px;
+  height: auto;
+  min-height: 56px;
+  padding-block: 8px;
+}
+#workspace-header > button {
+  flex: none;
+}
