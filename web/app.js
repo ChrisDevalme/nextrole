@@ -382,6 +382,7 @@ document.addEventListener("click", async (event) => {
 });
 document.addEventListener("submit", (event) => {
   const form = event.target;
+  if (form.id === "public-auth-form") return;
   event.preventDefault();
   if (form.id === "search-form") {
     const filters = formData(form);
