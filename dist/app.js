@@ -11,7 +11,15 @@ const key = 'nextrole-v1';
 let saved;
 try { saved = JSON.parse(localStorage.getItem(key)); } catch {}
 const state = saved ?? {jobs:starter,tasks:[],base:'',variants:{},linkedin:''};
-let feed = [], feedMessage = '', query = '', trackerFilter = 'All', toastTimer;
+const feedKey = 'nextrole-remote-ok-v1';
+const refreshInterval = 24 * 60 * 60 * 1000;
+let snapshot = {jobs:[], updatedAt:0};
+try {
+  const cached = JSON.parse(localStorage.getItem(feedKey));
+  if (Array.isArray(cached?.jobs) && Number.isFinite(cached.updatedAt)) snapshot = cached;
+} catch {}
+let feedError = '', refreshing = false, nextAttempt = 0;
+let query = '', locationQuery = '', freshOnly = false, trackerFilter = 'All', toastTimer;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const safe = value => {try { const url=new URL(value); return ['https:','http:'].includes(url.protocol)?url.href:''; } catch {return '';}};
 const urlLink = (url,label)=>safe(url)?`<a class="button secondary" href="${esc(safe(url))}" target="_blank" rel="noopener noreferrer">${label}</a>`:'';
@@ -31,7 +39,30 @@ function jobRows(jobs){return jobs.length?jobs.map(job=>`<div class="row"><div c
 function taskRows(tasks){return tasks.length?tasks.map(task=>`<div class="row"><label class="check"><input type="checkbox" data-task="${esc(task.id)}" ${task.done?'checked':''}><span class="${task.done?'task-done':''}">${esc(task.title)}<br><small>${day(task.date)}${findJob(task.job)?' · '+esc(findJob(task.job).company):''}</small></span></label><button class="secondary" data-act="remove-task" data-id="${esc(task.id)}">Remove</button></div>`).join(''):'<p class="empty">No tasks scheduled.</p>';}
 const sortedTasks=()=>[...state.tasks].sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'));
 function overview(){return `<section class="hero"><div class="eyebrow">Your job search</div><h1>Make your next move.</h1><p>Find opportunities, build relationships, and keep every application moving.</p><a class="button" href="#discover">Explore jobs</a></section><section class="stats" aria-label="Application counts">${statuses.slice(0,4).map(status=>`<div class="card"><small>${status==='Interview'?'Interviews':status==='Offer'?'Offers':status}</small><strong class="stat">${state.jobs.filter(job=>job.status===status).length}</strong></div>`).join('')}</section><div class="grid"><section class="panel"><div class="heading"><h2>Recent applications</h2><a href="#tracker">View all</a></div>${jobRows(state.jobs.slice(0,5))}</section><section class="panel"><div class="heading"><h2>Coming up</h2><a href="#planner">Open planner</a></div>${taskRows(sortedTasks().filter(task=>!task.done).slice(0,4))}</section></div>`;}
-function discover(){return `<h1>Find jobs</h1><p class="muted">Import public Greenhouse listings or save a posting you find elsewhere.</p><div class="grid"><section class="panel"><h2>Employer job boards</h2><form id="feed-form" class="stack"><label>Greenhouse board URL or token<input name="board" placeholder="e.g. boards.greenhouse.io/company" required></label><label>Keyword<input name="keyword" value="${esc(query)}" placeholder="Title, location, or skill"></label><div><button>Load listings</button></div></form><p id="feed-message" class="muted" role="status">${esc(feedMessage)}</p><div id="feed-results">${feed.map(job=>`<div class="row"><div><h3>${esc(job.title)}</h3><small>${esc(job.company)} · ${esc(job.location)}</small></div><div class="inline">${urlLink(job.url,'Posting')}<button data-act="import" data-id="${esc(job.id)}" ${findJob(job.id)?'disabled':''}>${findJob(job.id)?'Saved':'Save'}</button></div></div>`).join('')}</div></section><section class="panel guide"><h2>Search other boards</h2><p>Find a posting, then add its link and description to your workspace.</p><div class="actions">${urlLink('https://www.linkedin.com/jobs/','LinkedIn Jobs')}${urlLink('https://www.indeed.com/','Indeed')}</div><button data-act="add">Add a posting</button></section></div>`;}
+function matchingJobs() {
+  const terms = [query, locationQuery].map(value=>value.trim().toLowerCase());
+  const cutoff = Date.now() - refreshInterval;
+  return snapshot.jobs.filter(job=>{
+    const searchText = [job.title,job.company,job.location,job.description,...job.tags].join(' ').toLowerCase();
+    return searchText.includes(terms[0]) && job.location.toLowerCase().includes(terms[1]) && (!freshOnly || job.postedAt >= cutoff);
+  });
+}
+function discover(){
+  const jobs = matchingJobs();
+  const params = new URLSearchParams();
+  if(query.trim()) params.set('keywords',query.trim());
+  if(locationQuery.trim()) params.set('location',locationQuery.trim());
+  const google = new URLSearchParams({q:[query.trim(),'jobs',locationQuery.trim()].filter(Boolean).join(' ')});
+  const updated = snapshot.updatedAt ? new Date(snapshot.updatedAt).toLocaleString() : '';
+  const resultStatus = jobs.length ? jobs.length+' matching '+(jobs.length===1?'job':'jobs')+'.' : 'No jobs match these filters.';
+  const status = refreshing ? 'Checking for new listings…' : feedError || (updated ? resultStatus : 'The feed has not loaded yet.');
+  return `<h1>Find jobs</h1><p class="muted">Browse recent remote openings or search other boards for roles near you.</p><div class="grid"><section class="panel"><div class="heading"><h2>Remote OK jobs</h2><button class="secondary" data-act="refresh" ${refreshing?'disabled':''}>Refresh now</button></div>
+  <form id="search-form" class="stack"><label>Keyword<input name="keyword" value="${esc(query)}" placeholder="Title, company, or skill"></label><label>Location or eligibility<input name="location" value="${esc(locationQuery)}" placeholder="e.g. United States or Worldwide"></label><label class="check filter-check"><input type="checkbox" name="fresh" ${freshOnly?'checked':''}>Posted in the last 24 hours</label><div><button>Apply filters</button></div></form>
+  <p class="muted feed-status" role="status">${esc(status)}${updated?'<br>Last updated '+esc(updated):''}</p>
+  ${jobs.map(job=>`<div class="row"><div><h3>${esc(job.title)}</h3><small>${esc(job.company)} · ${esc(job.location)}${job.postedAt?' · '+esc(new Date(job.postedAt).toLocaleDateString()):''}</small></div><div class="inline">${urlLink(job.url,'View on Remote OK')}<button data-act="import" data-id="${esc(job.id)}" ${alreadySaved(job)?'disabled':''}>${alreadySaved(job)?'Saved':'Save'}</button></div></div>`).join('')}</section>
+  <section class="panel guide"><h2>Search other boards</h2><p>Use the same keyword and location to look for remote, hybrid, or on-site roles.</p><div class="actions">${urlLink('https://www.google.com/search?'+google,'Google Jobs')}${urlLink('https://www.linkedin.com/jobs/search/?'+params,'LinkedIn Jobs')}${urlLink('https://www.indeed.com/jobs?'+new URLSearchParams({q:query,l:locationQuery}),'Indeed')}</div><button data-act="add">Add a posting</button><p class="muted feed-status">Remote OK refreshes every 24 hours while NextRole is open and checks again when you return.</p></section></div>`;
+}
+const alreadySaved = job=>state.jobs.some(item=>item.id===job.id||safe(item.url)===job.url);
 function tracker(){return `<h1>Applications</h1><p class="muted">Track each opportunity from saved posting to offer.</p><section class="panel"><div class="heading"><label class="inline">Stage <select id="tracker-filter">${['All',...statuses].map(status=>`<option ${status===trackerFilter?'selected':''}>${status}</option>`).join('')}</select></label>${state.jobs.some(job=>job.source==='Sample')?'<button class="secondary" data-act="remove-demo">Remove sample jobs</button>':''}</div>${jobRows(state.jobs.filter(job=>trackerFilter==='All'||job.status===trackerFilter))}</section>`;}
 function jobOptions(selected=''){return state.jobs.map(job=>`<option value="${esc(job.id)}" ${job.id===selected?'selected':''}>${esc(job.title)} at ${esc(job.company)}</option>`).join('');}
 function outreach(){const jobs=state.jobs.filter(job=>job.contacts.length||job.log.length);return `<h1>Outreach</h1><p class="muted">Find recruiting contacts, draft messages, and log conversations.</p><div class="grid"><section class="panel"><h2>Contacts and activity</h2>${jobs.length?jobs.map(job=>`<div class="row"><div><h3>${esc(job.company)}</h3><small>${job.contacts.length} contacts · ${job.log.length} logged messages</small></div><button class="secondary" data-act="detail" data-id="${esc(job.id)}">Open job</button></div>`).join(''):'<p class="empty">Open a saved job to find or add a contact.</p>'}<a href="#tracker">View applications</a></section><section class="panel"><h2>LinkedIn profile</h2><form id="profile-form" class="stack"><label>Your public profile URL<input type="url" name="linkedin" value="${esc(state.linkedin)}" placeholder="https://www.linkedin.com/in/your-name"><small>Include this link in your outreach drafts.</small></label><div class="actions"><button>Save profile</button>${urlLink(state.linkedin,'Open profile')}</div></form></section></div>`;}
@@ -65,21 +96,51 @@ function htmlToText(raw){
   const second = new DOMParser().parseFromString((first.body.textContent||'').replace(/<\/?(?:p|li|br|div|h[1-6])\b[^>]*>/gi,'\n'),'text/html');
   return (second.body.textContent||'').replace(/\n{3,}/g,'\n\n').trim().slice(0,40000);
 }
-async function loadFeed(form) {
-  const {board,keyword}=formData(form);
-  const token=board.trim().match(/^(?:https?:\/\/(?:job-)?boards\.greenhouse\.io\/)?([a-z0-9_-]+)\/?$/i)?.[1];
-  if(!token){notify('Enter a Greenhouse board token or company board URL.');return;}
-  const button=form.querySelector('button');button.disabled=true;
-  document.querySelector('#feed-message').textContent='Loading listings…';
-  try{
-    const res=await fetch('https://boards-api.greenhouse.io/v1/boards/'+encodeURIComponent(token)+'/jobs?content=true',{signal:AbortSignal.timeout(12000)});
-    if(!res.ok)throw new Error('Board unavailable');
-    const data=await res.json();
-    feed=data.jobs.filter(job=>job.internal_job_id!==null&&[job.title,job.location?.name,job.content].some(part=>String(part??'').toLowerCase().includes(keyword.trim().toLowerCase()))).slice(0,100).map(job=>({id:'gh-'+token.toLowerCase()+'-'+job.id,title:job.title,company:data.name||token,location:job.location?.name,description:htmlToText(job.content||''),url:safe(job.absolute_url),source:'Greenhouse',status:'Saved',contacts:[],log:[]}));
-    feedMessage=feed.length?`Showing ${feed.length} matching listings.`:'No matching listings.';
-  }catch{feed=[];feedMessage='Could not load this board. Check the token and try again.';}
-  query=keyword;
-  if(location.hash==='#discover')render();
+function parseRemoteJobs(payload) {
+  if (!Array.isArray(payload) || !payload[0]?.legal) throw new Error('Unexpected feed response');
+  const jobs = new Map();
+  for (const row of payload.slice(1)) {
+    if (!row?.id || typeof row.position !== 'string' || typeof row.company !== 'string') continue;
+    const url = safe(row.url);
+    if (!url || new URL(url).hostname !== 'remoteok.com') continue;
+    const id = 'remoteok-'+row.id;
+    const postedAt = Date.parse(row.date) || (Number(row.epoch)*1000) || 0;
+    jobs.set(id,{id,title:row.position,company:row.company,location:row.location||'Remote · eligibility in posting',
+      description:htmlToText(String(row.description||'')),tags:Array.isArray(row.tags)?row.tags:[],
+      postedAt,url,source:'Remote OK',status:'Saved',contacts:[],log:[]});
+  }
+  return [...jobs.values()].sort((a,b)=>b.postedAt-a.postedAt);
+}
+function renderFeed() {
+  if(location.hash !== '#discover')return;
+  const filters=document.querySelector('#search-form');
+  const active=document.activeElement;
+  const draft=filters ? formData(filters) : null;
+  render();
+  if(!draft)return;
+  const updated=document.querySelector('#search-form');
+  updated.elements.keyword.value=draft.keyword;
+  updated.elements.location.value=draft.location;
+  updated.elements.fresh.checked=Boolean(draft.fresh);
+  if(filters.contains(active) && active.name)updated.elements[active.name]?.focus();
+}
+async function refreshFeed(force=false) {
+  if(refreshing || (!force && (Date.now()-snapshot.updatedAt<refreshInterval || Date.now()<nextAttempt))) return;
+  refreshing=true;
+  feedError='';
+  renderFeed();
+  try {
+    const response=await fetch('https://remoteok.com/api',{cache:'no-store',signal:AbortSignal.timeout(12000)});
+    if(!response.ok)throw new Error('Feed unavailable');
+    snapshot={jobs:parseRemoteJobs(await response.json()),updatedAt:Date.now()};
+    try {localStorage.setItem(feedKey,JSON.stringify(snapshot));}catch {}
+  } catch {
+    nextAttempt=Date.now()+15*60*1000;
+    feedError=snapshot.updatedAt?'Refresh failed. Showing the last successful update.':'Remote OK is unavailable. Try Refresh now.';
+  } finally {
+    refreshing=false;
+    renderFeed();
+  }
 }
 document.addEventListener('click',async event=>{
   const button=event.target.closest('button[data-act]');if(!button)return;
@@ -93,7 +154,8 @@ document.addEventListener('click',async event=>{
   if(act==='draft')draft(job,job.contacts.find(person=>person.id===contact));
   if(act==='tailor')tailor(job);
   if(act==='task')dialog('Plan a task',taskForm(id,title||'Follow up with '+job.company));
-  if(act==='import'){const listing=feed.find(item=>item.id===id);if(listing&&!findJob(id)){state.jobs.unshift(listing);persist();button.textContent='Saved';button.disabled=true;notify('Job saved to Applications.');}}
+  if(act==='refresh')void refreshFeed(true);
+  if(act==='import'){const listing=snapshot.jobs.find(item=>item.id===id);if(listing&&!alreadySaved(listing)){state.jobs.unshift(listing);persist();button.textContent='Saved';button.disabled=true;notify('Job saved to Applications.');}}
   if(act==='remove-demo'){if(!confirm('Remove sample jobs and their related tasks and drafts?'))return;const ids=new Set(state.jobs.filter(item=>item.source==='Sample').map(item=>item.id));state.jobs=state.jobs.filter(item=>!ids.has(item.id));state.tasks=state.tasks.filter(item=>!ids.has(item.job));ids.forEach(sampleId=>delete state.variants[sampleId]);persist();render();}
   if(act==='remove-task'){state.tasks=state.tasks.filter(task=>task.id!==id);persist();render();}
   if(act==='download'){const text=modal.querySelector('[name=text]').value;if(!text.trim()){notify('Enter resume text to download.');return;}const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));link.download=(job.company+'-'+job.title).replace(/[^a-z0-9]+/gi,'-')+'-resume.txt';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);}
@@ -103,7 +165,14 @@ document.addEventListener('click',async event=>{
 document.addEventListener('submit',event=>{
   const form=event.target;
   event.preventDefault();
-  if(form.id==='feed-form'){void loadFeed(form);return;}
+  if(form.id==='search-form'){
+    const filters=formData(form);
+    query=filters.keyword;
+    locationQuery=filters.location;
+    freshOnly=Boolean(filters.fresh);
+    render();
+    return;
+  }
   const data=formData(form),job=findJob(form.dataset.id);
   let message='Changes saved.';
   if(form.id==='job-form'){
@@ -147,5 +216,10 @@ document.addEventListener('change',async event=>{
     try{input.form.elements.base.value=await file.text();notify('Resume loaded. Save it to keep it here.');}catch{notify('Could not read that file.');}
   }
 });
-window.addEventListener('hashchange',()=>{if(modal.open)modal.close();render();});
+function checkFeed(){if(!document.hidden)void refreshFeed();}
+window.addEventListener('hashchange',()=>{if(modal.open)modal.close();render();checkFeed();});
+document.addEventListener('visibilitychange',checkFeed);
+window.addEventListener('online',checkFeed);
+setInterval(checkFeed,60000);
 render();
+checkFeed();
