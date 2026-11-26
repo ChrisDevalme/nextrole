@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>NextRole | Job search workspace</title>
+    <meta
+      name="description"
+      content="Find roles, manage applications, and prepare your next move."
+    />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <aside class="sidebar">
+      <a class="brand" href="#overview"><span>n.</span> NextRole</a>
+      <nav id="nav" aria-label="Workspace"></nav>
+      <footer>
+        Personal workspace<br /><small>Saved in this browser</small>
+      </footer>
+    </aside>
+    <main>
+      <header id="workspace-header" hidden>
+        <span>Career workspace</span><button data-act="add">＋ Add job</button>
+      </header>
+      <div id="view"><p role="status">Opening NextRole…</p></div>
+    </main>
+    <dialog id="modal" aria-labelledby="dialog-title"></dialog>
+    <div id="toast" role="status"></div>
+  </body>
+</html>

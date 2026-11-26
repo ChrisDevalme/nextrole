@@ -1,26 +1,64 @@
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
-import { dirname, extname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readFile, readdir } from "node:fs/promises";
+import { extname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
 
-const root=new URL('../',import.meta.url);
-const client=new URL('dist/',root);
-const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8'};
-const modules=(await readdir(new URL('modules/',client))).filter(name=>name.endsWith('.js')).sort();
-const paths=['index.html','style.css','app.js',...modules.map(name=>'modules/'+name)];
-const assets=Object.fromEntries(await Promise.all(paths.map(async path=>[
-  path==='index.html'?'/':'/'+path,
-  {type:types[extname(path)],body:await readFile(new URL(path,client),'utf8')},
-])));
-const validation=await readFile(new URL('modules/workspace-schema.js',client),'utf8');
-const googleJobs=await readFile(new URL('worker/google-jobs.js',root),'utf8');
-const jobSources=await readFile(new URL('worker/job-sources.js',root),'utf8');
-const worker=await readFile(new URL('worker/index.js',root),'utf8');
-const output=new URL('server/index.js',client);
-await mkdir(dirname(fileURLToPath(output)),{recursive:true});
-await writeFile(output,[
-  'const assets = '+JSON.stringify(assets)+';',
-  validation.replace('export function','function'),
-  googleJobs,
-  jobSources,
-  worker.replace(/^import .*;\n/gm,''),
-].join('\n'));
+const root = new URL("../", import.meta.url);
+const client = new URL("web/", root);
+const types = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+};
+
+async function assetPaths(directory = "") {
+  const entries = await readdir(new URL(directory, client), {
+    withFileTypes: true,
+  });
+  const paths = await Promise.all(
+    entries.map((entry) => {
+      const path = directory + entry.name;
+      return entry.isDirectory() ? assetPaths(path + "/") : [path];
+    }),
+  );
+  return paths
+    .flat()
+    .filter((path) => Object.hasOwn(types, extname(path)))
+    .sort();
+}
+
+const assets = Object.fromEntries(
+  await Promise.all(
+    (await assetPaths()).map(async (path) => [
+      path === "index.html" ? "/" : "/" + path,
+      {
+        type: types[extname(path)],
+        body: await readFile(new URL(path, client), "utf8"),
+      },
+    ]),
+  ),
+);
+
+await build({
+  absWorkingDir: fileURLToPath(root),
+  entryPoints: ["worker/index.js"],
+  outfile: "dist/server/index.js",
+  bundle: true,
+  format: "esm",
+  platform: "neutral",
+  target: "es2022",
+  plugins: [
+    {
+      name: "nextrole-assets",
+      setup(build) {
+        build.onResolve({ filter: /^\.\/assets\.js$/ }, () => ({
+          path: "nextrole-assets",
+          namespace: "nextrole",
+        }));
+        build.onLoad({ filter: /.*/, namespace: "nextrole" }, () => ({
+          contents: "export const assets = " + JSON.stringify(assets),
+        }));
+      },
+    },
+  ],
+});

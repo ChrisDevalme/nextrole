@@ -8,6 +8,12 @@
   "scripts": {
     "start": "node server/index.js",
     "test": "node --test",
-    "build": "node scripts/build-worker.js"
+    "build": "node scripts/build-worker.js",
+    "format": "prettier --write web worker server scripts test",
+    "format:check": "prettier --check web worker server scripts test"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "prettier": "3.10.1"
   }
 }

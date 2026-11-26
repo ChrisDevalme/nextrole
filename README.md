@@ -1,45 +1,53 @@
 # NextRole
 
-NextRole is a job-search workspace with independent modules for feed adapters and caching, search, outreach drafts, skill matching, and workspace storage. The hosted edition serves the frontend and a workspace API from a Sites Worker.
+NextRole brings job discovery, application tracking, recruiter outreach, and resume preparation into one workspace.
 
-## Run locally
+## Develop locally
 
-Use Node.js 24 or newer. Run `npm start` and open [http://localhost:4173](http://localhost:4173). The server listens only on the loopback interface. No dependency installation, API key, or paid service is required.
+Use Node.js 24 or newer.
 
-In **Settings**, export or import a workspace JSON backup. When served locally, Settings can also save and restore a SQLite backup in `.nextrole/workspace.sqlite`. Saving is explicit. Browser data belongs to the current origin. To move it from the hosted site to local development, export it on the hosted site and import it locally. Backups contain private application and resume data.
+```sh
+npm ci
+npm start
+npm test
+npm run format:check
+```
 
-## Build and deploy
+Open [localhost:4173](http://localhost:4173). Local development uses a loopback-only server and a SQLite backup in `.nextrole/workspace.sqlite`. Public feeds work without credentials. Hosted sign-in and the keyed job searches require the deployed Worker.
 
-Run `npm run build` to generate the Worker bundle. Sites applies the SQL migration under `drizzle/` before deploying the Worker. The local SQLite server uses the same workspace schema via the local migration. Configure the hosted site as private and let Sites supply the authenticated user ID. Do not expose this entry point on a host that accepts these identity headers directly from visitors.
+## Where to make changes
 
-After deployment, open Settings while signed in. Export a JSON backup for safekeeping, then use **Save to cloud** on the browser holding your existing data. On another device, sign into the same account and choose **Restore from cloud**. Restore replaces the open browser workspace. Cloud storage keeps the latest explicitly saved copy.
+- `web/app.js` wires navigation, search, and user actions.
+- `web/modules/workspace-views.js` and `job-dialogs.js` render workspace screens and dialogs. `workspace.js` persists browser state per account. `workspace-schema.js` validates snapshots on both sides.
+- `web/modules/feeds.js` contains the public browser-fed sources. `job-search-api.js` lists the on-demand sources.
+- `worker/index.js` routes requests. `session.js` exposes the verified platform identity, and `workspace.js` reads and writes cloud backups. Server-side credential use lives in `worker/google-jobs.js` and `worker/job-sources.js`.
+- `drizzle/` contains sequential D1 migrations. Keep applied migrations immutable. The first migration also initializes the local SQLite workspace table.
+- `scripts/build-worker.js` bundles the Worker and frontend into the Sites deployment artifact. Build output under `dist/` is generated.
 
-## Architecture and cost
+## Deploy privately with the existing Site
 
-- **Current UI.** Native ES modules preserve zero-build hosting. React and TypeScript are the next frontend step when feature screens need shared components or typed data contracts. Migrate one feature at a time.
-- **Current database.** SQLite stores a versioned workspace snapshot for one local owner. Revision checks reject concurrent overwrites. The snapshot makes it straightforward to import browser data before introducing per-record editing.
-- **Hosted accounts.** Use Sites sign-in to establish the user ID server-side and D1 to store each user's data. Keep application records, tasks, resume versions, and outreach associated with an owner. Move from snapshots to individual rows before enabling automatic multi-device writes. The hosted Worker reads the identity supplied by Sites and uses a D1 binding named DB. Saves and restores are explicit in Settings, with SQLite used for local development. A new browser starts with its own local state until the user chooses Restore from cloud.
-- **Job search.** Keep the public feed adapters and add a shared cache with daily refresh when the hosted backend is ready. Paid aggregators are optional and should earn their cost by improving relevant coverage.
-- **AI.** Keep the existing drafts and keyword matching as the default. Put any optional AI generation behind a server endpoint with per-user limits, explicit invocation, and draft review. Start within a free allocation, handle exhaustion by returning the standard draft, and measure output quality before adopting paid models. Do not send saved resumes to an AI provider automatically.
+1. Use the existing ChatGPT/Sites account that owns NextRole. Sites hosts the site and provisions the D1 database through the `DB` binding in `.openai/hosting.json`. You do not need a separate Cloudflare account, database subscription, or custom domain for this setup.
+2. Run `npm ci`, `npm test`, and `npm run build`. Publish the generated Worker and migrations through the existing Sites project. Preserve the project ID and private access settings. The public GitHub repo is source hosting and does not deploy the private Site.
+3. Open the Site and continue with ChatGPT sign-in. If Settings shows **Import previous browser data**, use it on the device holding your pre-account workspace. Then select **Save to cloud**. On another device, sign in with the same account and select **Restore from cloud**. Before restoring over an active browser workspace, export its JSON backup.
+4. Verify sign-in and sign-out, account-scoped cloud save and restore, and a search from any provider you enable. The current cloud copy is an explicit snapshot. Browser edits do not automatically sync.
 
-Reference quotas and pricing: [Workers](https://developers.cloudflare.com/workers/platform/pricing/), [D1](https://developers.cloudflare.com/d1/platform/pricing/), and [Workers AI](https://developers.cloudflare.com/workers-ai/platform/pricing/).
+Check [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) and [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/) before choosing a self-hosted plan.
 
-## Google Jobs
+## Job-provider accounts and credentials
 
-Set `SERPAPI_API_KEY` as a **secret** in the private Sites runtime configuration. Use a SerpApi account with a search allowance that fits your budget. The Worker uses SerpApi’s Google Jobs endpoint and keeps the key out of browser requests and results.
+Add values as secrets in the private Site’s **server environment settings**. The code reads them from the Worker environment. Keep values out of JavaScript, Git, the browser, and the hosting manifest.
 
-In **Find jobs**, select **Google Jobs**, enter a title and optional location, and select **Search**. **Load more Google Jobs** requests another provider page. The site caps Google Jobs requests at 60 in each UTC calendar month, including retries and failed upstream calls. The public job-feed refresh does not use SerpApi. Google Jobs displays pay and age when provided. Salary and posting-date filters apply only to the public feeds.
+- **Google Jobs** — Create a [SerpApi account](https://serpapi.com/google-jobs-api) and add `SERPAPI_API_KEY`. NextRole caps usage at 60 requests per UTC calendar month.
+- **USAJOBS** — [Request API access](https://developer.usajobs.gov/guides/authentication) and add `USAJOBS_API_KEY` and `USAJOBS_EMAIL`, the email used for registration. Cap of 60 monthly requests.
+- **Adzuna** — [Register an application](https://developer.adzuna.com/overview) and add `ADZUNA_APP_ID` and `ADZUNA_APP_KEY`. The U.S. adapter has a cap of 20 monthly requests. Free access is for evaluation. Verify your allowance and the provider’s [terms](https://developer.adzuna.com/docs/terms_of_service) before enabling it for other users.
+- **JSearch** — Create a RapidAPI account, choose an allowance on the [JSearch listing](https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch), and add `JSEARCH_RAPIDAPI_KEY`. The U.S. adapter has a cap of 60 monthly requests. Check the plan and possible overage fees first.
+- **No account or key needed** — Remote OK, Jobicy, Remotive, Arbeitnow, and public Lever employer boards. Lever searches an employer slug such as `palantir`.
+- **External search links** — LinkedIn, Indeed, Dice, Wellfound, The Muse, and external Google Jobs or USAJOBS searches run on the provider’s site. These links require no app credentials.
 
-The local SQLite server does not expose the Google Jobs search route. Test a live search on the hosted Worker after setting the secret.
+The keyed providers run only when you search or load another page. Your provider’s quota can be lower than NextRole’s cap.
 
-## Additional job boards
+## Authentication and a future public launch
 
-Select a provider from **Find jobs → Job board**, then select **Search**. Use **Load more** to request another page. These providers are searched on demand, separately from the automatic public feeds.
+Sites handles authentication and supplies a signed-in account ID at the hosting boundary. D1 records use that ID as their owner. NextRole checks ownership server-side and uses the selected account to separate browser copies. It stores job-search data and does not store provider passwords or OAuth tokens. The Sites identity headers are trusted only behind the verified Sites gateway. A separate hosting provider must verify user identity instead of trusting headers sent by a browser.
 
-- **Lever** needs no credentials. Enter a company slug from a `jobs.lever.co` employer board, such as `palantir`. The title and location filters apply to the employer pages as they load.
-- **USAJOBS** requires `USAJOBS_API_KEY` and `USAJOBS_EMAIL`, the email used for the API registration.
-- **Adzuna** requires `ADZUNA_APP_ID` and `ADZUNA_APP_KEY`. This adapter searches the U.S. catalog. Its free access is intended for evaluation and this site caps it at 20 requests per UTC calendar month.
-- **JSearch** requires `JSEARCH_RAPIDAPI_KEY` and an active RapidAPI subscription to the JSearch API. This adapter uses the U.S. catalog. Confirm the terms of the specific provider plan before activating it.
-- **Arbeitnow** is included in the automatic public feed refresh. **The Muse** is an external link. JobSpy is a Python scraper and has no NextRole adapter.
-
-Add credentials through the private site's server settings. NextRole caps USAJOBS and JSearch at 60 requests each per UTC calendar month. Provider limits can be lower. The local SQLite server does not proxy these providers.
+Keep Sites sign-in if it fits your public audience. Dedicated **Sign in with Google** or **Sign in with LinkedIn** buttons would need a supported identity host, provider app registration, verified callback and session handling, and account linking. Plan account migration before changing identity providers because existing D1 records use Sites-specific IDs. Before opening access, add per-account provider quotas, account deletion and export, and verify the job providers’ terms for the new audience.
