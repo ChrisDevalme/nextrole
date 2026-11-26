@@ -63,6 +63,7 @@ async function workspaceApi(request, database, origin){
 export default {
   fetch(request,env){
     const {pathname,origin}=new URL(request.url);
+    if(pathname==='/api/job-sources')return jobSourcesApi(request,env,origin);
     if(pathname==='/api/google-jobs')return googleJobsApi(request,env,origin);
     if(pathname==='/api/workspace')return workspaceApi(request,env.DB,origin);
     if(request.method!=='GET'&&request.method!=='HEAD')return new Response(null,{status:405});

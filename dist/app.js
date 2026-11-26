@@ -1,4 +1,4 @@
-import { searchGoogleJobs } from './modules/google-jobs.js';
+import { onDemandSources, searchJobSource } from './modules/job-search-api.js';
 import { state, saveWorkspace, replaceWorkspace, isWorkspace } from './modules/workspace.js';
 import { esc, safe, urlLink } from './modules/html.js';
 import { availableJobs, feedSources, feedReady, feedError, refreshing, refreshFeed } from './modules/feeds.js';
@@ -10,14 +10,14 @@ import { includesSkill, skills } from './modules/skills.js';
 const searchKey = 'nextrole-search-v1';
 const pageSize = 12;
 let resultPage = 1;
-let googleResults = {jobs:[],cursor:null,error:'',loading:false,queried:false};
-const googleSource = 'Google Jobs';
+let remoteResults = {jobs:[],cursor:null,error:'',loading:false,queried:false};
+
 const view = document.querySelector('#view');
 const modal = document.querySelector('#modal');
 const statuses = ['Saved', 'Applied', 'Interview', 'Offer', 'Closed'];
 const pages = [['overview','◈','Overview'],['discover','⌕','Find jobs'],['tracker','▤','Applications'],['outreach','✉','Outreach'],['resume','▧','Resume studio'],['planner','◷','Planner'],['settings','⚙','Settings']];
 const defaultTitle = 'Software Engineer';
-let search = {keyword:defaultTitle,location:'',minPay:'',maxPay:'',fresh:false,source:''};
+let search = {keyword:defaultTitle,location:'',minPay:'',maxPay:'',fresh:false,source:'',employer:''};
 try {search = {...search,...JSON.parse(localStorage.getItem(searchKey))};} catch {}
 let trackerFilter = 'All', toastTimer;
 const day = value => value ? new Date(value+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}) : 'No date';
@@ -36,14 +36,14 @@ function jobRows(jobs){return jobs.length?jobs.map(job=>`<div class="row"><div c
 function taskRows(tasks){return tasks.length?tasks.map(task=>`<div class="row"><label class="check"><input type="checkbox" data-task="${esc(task.id)}" ${task.done?'checked':''}><span class="${task.done?'task-done':''}">${esc(task.title)}<br><small>${day(task.date)}${findJob(task.job)?' · '+esc(findJob(task.job).company):''}</small></span></label><button class="secondary" data-act="remove-task" data-id="${esc(task.id)}">Remove</button></div>`).join(''):'<p class="empty">No tasks scheduled.</p>';}
 const sortedTasks=()=>[...state.tasks].sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'));
 function overview(){return `<section class="hero"><div class="eyebrow">Your job search</div><h1>Make your next move.</h1><p>Find opportunities, build relationships, and keep every application moving.</p><a class="button" href="#discover">Explore jobs</a></section><section class="stats" aria-label="Application counts">${statuses.slice(0,4).map(status=>`<div class="card"><small>${status==='Interview'?'Interviews':status==='Offer'?'Offers':status}</small><strong class="stat">${state.jobs.filter(job=>job.status===status).length}</strong></div>`).join('')}</section><div class="grid"><section class="panel"><div class="heading"><h2>Recent applications</h2><a href="#tracker">View all</a></div>${jobRows(state.jobs.slice(0,5))}</section><section class="panel"><div class="heading"><h2>Coming up</h2><a href="#planner">Open planner</a></div>${taskRows(sortedTasks().filter(task=>!task.done).slice(0,4))}</section></div>`;}
-async function loadGoogleJobs(append=false){
-  const request=googleResults;
+async function loadJobSource(append=false){
+  const request=remoteResults;
   if(request.loading)return;
   request.loading=true;
   request.error='';
   renderFeed();
   try{
-    const data=await searchGoogleJobs(search.keyword,search.location,append?request.cursor:undefined);
+    const data=await searchJobSource(search.source,search.keyword,search.location,search.employer,append?request.cursor:undefined);
     const jobs=new Map((append?request.jobs:[]).map(job=>[job.id,job]));
     for(const job of data.jobs)jobs.set(job.id,job);
     request.jobs=[...jobs.values()];
@@ -53,12 +53,12 @@ async function loadGoogleJobs(append=false){
     request.error=error.message;
   }finally{
     request.loading=false;
-    if(request===googleResults)renderFeed();
+    if(request===remoteResults)renderFeed();
   }
 }
 function discover(){
-  const googleMode=search.source===googleSource;
-  const allJobs = googleMode?googleResults.jobs:matchingJobs(availableJobs(),search);
+  const onDemand=onDemandSources.includes(search.source);
+  const allJobs = onDemand?remoteResults.jobs:matchingJobs(availableJobs(),search);
   const totalPages = Math.max(1,Math.ceil(allJobs.length/pageSize));
   resultPage = Math.min(resultPage,totalPages);
   const start = (resultPage-1)*pageSize;
@@ -70,10 +70,10 @@ function discover(){
   const google = new URLSearchParams({q:[keyword||'jobs',location].filter(Boolean).join(' '),udm:'8'});
   const updated = feedSources.filter(source=>source.cache.updatedAt).map(source=>source.name+' '+new Date(source.cache.updatedAt).toLocaleString()).join(' · ');
   const resultStatus = jobs.length ? `Showing ${start+1}–${start+jobs.length} of ${allJobs.length} matching jobs.` : 'No jobs match these filters. Try a broader title or open Google Jobs.';
-  const status = googleMode
-    ? googleResults.loading?'Searching Google Jobs…':googleResults.error||(googleResults.queried
-      ? allJobs.length?'Loaded '+allJobs.length+' Google Jobs results.':'Google Jobs returned no listings with usable links.'
-      : 'Enter a job title and select Search to load Google Jobs.')
+  const status = onDemand
+    ? remoteResults.loading?'Searching '+source+'…':remoteResults.error||(remoteResults.queried
+      ? allJobs.length?'Loaded '+allJobs.length+' '+source+' results.':'No matching listings on the loaded pages.'
+      : 'Select Search to load '+source+' listings.')
     : refreshing ? 'Checking for new listings…' : updated ? resultStatus : 'The feeds have not loaded yet.';
   return `<h1>Find jobs</h1><p class="muted">Search for your next role and save promising listings to Applications.</p>
   <section class="panel"><h2>Job search</h2><form id="search-form" class="stack"><div class="search-fields">
@@ -81,13 +81,13 @@ function discover(){
   <label>Location<input name="location" value="${esc(location)}" placeholder="City, country, or remote"></label>
   <label>Minimum salary<input type="number" name="minPay" value="${esc(minPay)}" min="1" step="1" placeholder="e.g. 100000"></label>
   <label>Maximum salary<input type="number" name="maxPay" value="${esc(maxPay)}" min="1" step="1" placeholder="Any maximum"></label>
-  <label>Job board<select name="source"><option value="">All public feeds</option><option ${googleMode?'selected':''}>Google Jobs</option>${feedSources.map(board=>`<option ${source===board.name?'selected':''}>${board.name}</option>`).join('')}</select></label></div>
+  <label>Job board<select name="source"><option value="">All public feeds</option>${onDemandSources.map(name=>`<option ${source===name?'selected':''}>${name}</option>`).join('')}${feedSources.map(board=>`<option ${source===board.name?'selected':''}>${board.name}</option>`).join('')}</select></label><label id="lever-employer-field" ${source==='Lever'?'':'hidden'}>Lever employer slug<input name="employer" value="${esc(search.employer||'')}" placeholder="e.g. the name after jobs.lever.co/"></label></div>
   <label class="check filter-check"><input type="checkbox" name="fresh" ${fresh?'checked':''}>Posted in the last 24 hours</label><div><button>Search</button></div></form>
-  <p class="muted feed-status">Salary and posting-date filters apply to the public feeds. Google Jobs uses the job title and location and displays pay and posting age when the provider supplies them. Salary uses Remote OK’s reported figures and Jobicy’s annual USD ranges. Remotive pay is displayed as published. Listings without comparable pay are excluded when a range is set.</p></section>
-  <div class="grid"><section class="panel"><div class="heading"><h2 id="job-results" tabindex="-1">Job results</h2>${googleMode?'':`<button class="secondary" data-act="refresh" ${refreshing?'disabled':''}>Refresh now</button>`}</div>
-  <p class="muted feed-status" role="status">${esc(status)}${!googleMode&&feedError?'<br>'+esc(feedError):''}${!googleMode&&updated?'<br>Last updated · '+esc(updated):''}</p>
-  ${jobs.map(job=>`<div class="row"><div><h3>${esc(job.title)}</h3><small>${esc(job.company)} · ${esc(job.location)} · ${esc(job.source)}${job.postedAt?' · '+esc(new Date(job.postedAt).toLocaleDateString()):job.postedLabel?' · '+esc(job.postedLabel):''}<br>${esc(job.salaryText||payLabel(job))}</small></div><div class="inline">${urlLink(job.url,job.source===googleSource?'Open posting':'View on '+esc(job.source))}<button data-act="import" data-id="${esc(job.id)}" ${alreadySaved(job)?'disabled':''}>${alreadySaved(job)?'Saved':'Save'}</button></div></div>`).join('')}${pagination}${googleMode&&googleResults.cursor?`<div class="actions"><button class="secondary" data-act="google-more" ${googleResults.loading?'disabled':''}>Load more Google Jobs</button></div>`:''}</section>
-  <section class="panel guide"><h2>Search more boards</h2><p>Use your title and location to find remote, hybrid, and on-site roles. Save a posting here to track it.</p><div class="actions"><a class="button" href="https://www.google.com/search?${esc(google)}" target="_blank" rel="noopener noreferrer">Open Google Jobs</a>${urlLink('https://www.linkedin.com/jobs/search/?'+params,'LinkedIn Jobs')}${urlLink('https://www.indeed.com/jobs?'+new URLSearchParams({q:keyword,l:location}),'Indeed')}${urlLink('https://www.dice.com/jobs?'+new URLSearchParams({q:keyword,location}),'Dice')}${urlLink('https://wellfound.com/jobs','Wellfound')}${urlLink('https://www.usajobs.gov/Search/Results?'+new URLSearchParams({k:keyword,l:location}),'USAJOBS')}</div><button class="secondary" data-act="add">Add a posting</button><p class="muted feed-status">The in-app feeds refresh every 24 hours while NextRole is open and checks again when you return.</p></section></div>`;
+  <p class="muted feed-status">Salary and posting-date filters apply to the public feeds. On-demand boards use title and location. Lever searches one employer at a time. Adzuna and JSearch use U.S. results. Salary uses Remote OK’s reported figures and Jobicy’s annual USD ranges. Remotive pay is displayed as published. Listings without comparable pay are excluded when a range is set.</p></section>
+  <div class="grid"><section class="panel"><div class="heading"><h2 id="job-results" tabindex="-1">Job results</h2>${onDemand?'':`<button class="secondary" data-act="refresh" ${refreshing?'disabled':''}>Refresh now</button>`}</div>
+  <p class="muted feed-status" role="status">${esc(status)}${!onDemand&&feedError?'<br>'+esc(feedError):''}${!onDemand&&updated?'<br>Last updated · '+esc(updated):''}</p>
+  ${jobs.map(job=>`<div class="row"><div><h3>${esc(job.title)}</h3><small>${esc(job.company)} · ${esc(job.location)} · ${esc(job.source)}${job.postedAt?' · '+esc(new Date(job.postedAt).toLocaleDateString()):job.postedLabel?' · '+esc(job.postedLabel):''}<br>${esc(job.salaryText||payLabel(job))}${job.source==='Adzuna'?' <a class="adzuna-source" href="https://www.adzuna.com/" target="_blank" rel="noopener noreferrer">Adzuna</a>':''}</small></div><div class="inline">${urlLink(job.url,onDemand?'Open posting':'View on '+esc(job.source))}<button data-act="import" data-id="${esc(job.id)}" ${alreadySaved(job)?'disabled':''}>${alreadySaved(job)?'Saved':'Save'}</button></div></div>`).join('')}${pagination}${onDemand&&remoteResults.cursor?`<div class="actions"><button class="secondary" data-act="source-more" ${remoteResults.loading?'disabled':''}>Load more ${esc(source)}</button></div>`:''}</section>
+  <section class="panel guide"><h2>Search more boards</h2><p>Use your title and location to find remote, hybrid, and on-site roles. Save a posting here to track it.</p><div class="actions"><a class="button" href="https://www.google.com/search?${esc(google)}" target="_blank" rel="noopener noreferrer">Open Google Jobs</a>${urlLink('https://www.linkedin.com/jobs/search/?'+params,'LinkedIn Jobs')}${urlLink('https://www.indeed.com/jobs?'+new URLSearchParams({q:keyword,l:location}),'Indeed')}${urlLink('https://www.dice.com/jobs?'+new URLSearchParams({q:keyword,location}),'Dice')}${urlLink('https://wellfound.com/jobs','Wellfound')}${urlLink('https://www.themuse.com/search','The Muse')}${urlLink('https://www.usajobs.gov/Search/Results?'+new URLSearchParams({k:keyword,l:location}),'USAJOBS')}</div><button class="secondary" data-act="add">Add a posting</button><p class="muted feed-status">The in-app feeds refresh every 24 hours while NextRole is open and checks again when you return.</p></section></div>`;
 }
 const alreadySaved = job=>state.jobs.some(item=>item.id===job.id||safe(item.url)===job.url);
 function tracker(){return `<h1>Applications</h1><p class="muted">Track each opportunity from saved posting to offer.</p><section class="panel"><div class="heading"><label class="inline">Stage <select id="tracker-filter">${['All',...statuses].map(status=>`<option ${status===trackerFilter?'selected':''}>${status}</option>`).join('')}</select></label>${state.jobs.some(job=>job.source==='Sample')?'<button class="secondary" data-act="remove-demo">Remove sample jobs</button>':''}</div>${jobRows(state.jobs.filter(job=>trackerFilter==='All'||job.status===trackerFilter))}</section>`;}
@@ -175,6 +175,8 @@ function renderFeed() {
   updated.elements.minPay.value=draft.minPay;
   updated.elements.maxPay.value=draft.maxPay;
   updated.elements.source.value=draft.source;
+  updated.elements.employer.value=draft.employer;
+  updated.querySelector('#lever-employer-field').hidden=draft.source!=='Lever';
   updated.elements.fresh.checked=Boolean(draft.fresh);
   if(filters.contains(active) && active.name)updated.elements[active.name]?.focus();
 }
@@ -193,14 +195,14 @@ document.addEventListener('click',async event=>{
   if(act==='draft')draft(job,job.contacts.find(person=>person.id===contact));
   if(act==='tailor')tailor(job);
   if(act==='task')dialog('Plan a task',taskForm(id,title||'Follow up with '+job.company));
-  if(act==='google-more'&&search.source===googleSource&&googleResults.cursor)void loadGoogleJobs(true);
+  if(act==='source-more'&&onDemandSources.includes(search.source)&&remoteResults.cursor)void loadJobSource(true);
   if(act==='refresh')void refreshFeed(true,renderFeed);
   if(act==='page'){
     resultPage=Number(id);
     renderFeed();
     document.querySelector('#job-results').focus();
   }
-  if(act==='import'){const listing=(search.source===googleSource?googleResults.jobs:availableJobs()).find(item=>item.id===id);if(listing&&!alreadySaved(listing)){state.jobs.unshift(listing);persist();button.textContent='Saved';button.disabled=true;notify('Job saved to Applications.');}}
+  if(act==='import'){const listing=(onDemandSources.includes(search.source)?remoteResults.jobs:availableJobs()).find(item=>item.id===id);if(listing&&!alreadySaved(listing)){state.jobs.unshift(listing);persist();button.textContent='Saved';button.disabled=true;notify('Job saved to Applications.');}}
   if(act==='remove-demo'){if(!confirm('Remove sample jobs and their related tasks and drafts?'))return;const ids=new Set(state.jobs.filter(item=>item.source==='Sample').map(item=>item.id));state.jobs=state.jobs.filter(item=>!ids.has(item.id));state.tasks=state.tasks.filter(item=>!ids.has(item.job));ids.forEach(sampleId=>delete state.variants[sampleId]);persist();render();}
   if(act==='remove-task'){state.tasks=state.tasks.filter(task=>task.id!==id);persist();render();}
   if(act==='download'){const text=modal.querySelector('[name=text]').value;if(!text.trim()){notify('Enter resume text to download.');return;}const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));link.download=(job.company+'-'+job.title).replace(/[^a-z0-9]+/gi,'-')+'-resume.txt';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);}
@@ -212,23 +214,33 @@ document.addEventListener('submit',event=>{
   event.preventDefault();
   if(form.id==='search-form'){
     const filters=formData(form);
-    if(filters.source!==googleSource && filters.minPay && filters.maxPay && Number(filters.minPay)>Number(filters.maxPay)){
+    if(!onDemandSources.includes(filters.source) && filters.minPay && filters.maxPay && Number(filters.minPay)>Number(filters.maxPay)){
       notify('Minimum salary must be at or below maximum salary.');
       form.elements.maxPay.focus();
       return;
     }
-    if(filters.source===googleSource&&googleResults.loading)return;
-    if(filters.source===googleSource&&!filters.keyword.trim()){
+    if(onDemandSources.includes(filters.source)&&remoteResults.loading)return;
+    if(filters.source==='Google Jobs'&&!filters.keyword.trim()){
       notify('Enter a job title for Google Jobs.');
       form.elements.keyword.focus();
       return;
     }
+    if(filters.source==='Lever'&&!/^[a-z0-9][a-z0-9_-]{0,99}$/i.test(filters.employer.trim())){
+      notify('Enter a Lever employer slug.');
+      form.elements.employer.focus();
+      return;
+    }
+    if(['Adzuna','JSearch'].includes(filters.source)&&!filters.keyword.trim()){
+      notify('Enter a job title for '+filters.source+'.');
+      form.elements.keyword.focus();
+      return;
+    }
     resultPage=1;
-    googleResults={jobs:[],cursor:null,error:'',loading:false,queried:false};
-    search={...filters,keyword:filters.keyword.trim(),location:filters.location.trim(),fresh:Boolean(filters.fresh)};
+    remoteResults={jobs:[],cursor:null,error:'',loading:false,queried:false};
+    search={...filters,keyword:filters.keyword.trim(),location:filters.location.trim(),employer:filters.employer.trim(),fresh:Boolean(filters.fresh)};
     try {localStorage.setItem(searchKey,JSON.stringify(search));}catch {notify('Filters are applied for this visit. Browser storage is unavailable.');}
     render();
-    if(search.source===googleSource)void loadGoogleJobs();
+    if(onDemandSources.includes(search.source))void loadJobSource();
     return;
   }
   const data=formData(form),job=findJob(form.dataset.id);
@@ -272,6 +284,9 @@ document.addEventListener('submit',event=>{
 });
 document.addEventListener('change',async event=>{
   const input=event.target;
+  if(input.form?.id==='search-form'&&input.name==='source'){
+    input.form.querySelector('#lever-employer-field').hidden=input.value!=='Lever';
+  }
   if(input.id==='tracker-filter'){trackerFilter=input.value;render();}
   if(input.id==='job-stage'){findJob(input.dataset.id).status=input.value;persist();render();notify('Stage updated.');}
   if(input.dataset.task){state.tasks.find(task=>task.id===input.dataset.task).done=input.checked;persist();render();}

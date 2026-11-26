@@ -13,6 +13,7 @@ const assets=Object.fromEntries(await Promise.all(paths.map(async path=>[
 ])));
 const validation=await readFile(new URL('modules/workspace-schema.js',client),'utf8');
 const googleJobs=await readFile(new URL('worker/google-jobs.js',root),'utf8');
+const jobSources=await readFile(new URL('worker/job-sources.js',root),'utf8');
 const worker=await readFile(new URL('worker/index.js',root),'utf8');
 const output=new URL('server/index.js',client);
 await mkdir(dirname(fileURLToPath(output)),{recursive:true});
@@ -20,5 +21,6 @@ await writeFile(output,[
   'const assets = '+JSON.stringify(assets)+';',
   validation.replace('export function','function'),
   googleJobs,
+  jobSources,
   worker.replace(/^import .*;\n/gm,''),
 ].join('\n'));

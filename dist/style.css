@@ -6,3 +6,5 @@
 .search-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}@media(max-width:600px){.search-fields{grid-template-columns:1fr}}
 
 .job-pages{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:14px;margin-top:12px}
+
+#lever-employer-field[hidden]{display:none}.adzuna-source{display:inline-flex;align-items:center;justify-content:center;min-width:116px;min-height:23px}

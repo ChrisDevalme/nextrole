@@ -31,3 +31,15 @@ Set `SERPAPI_API_KEY` as a **secret** in the private Sites runtime configuration
 In **Find jobs**, select **Google Jobs**, enter a title and optional location, and select **Search**. **Load more Google Jobs** requests another provider page. The site caps Google Jobs requests at 60 in each UTC calendar month, including retries and failed upstream calls. The public job-feed refresh does not use SerpApi. Google Jobs displays pay and age when provided. Salary and posting-date filters apply only to the public feeds.
 
 The local SQLite server does not expose the Google Jobs search route. Test a live search on the hosted Worker after setting the secret.
+
+## Additional job boards
+
+Select a provider from **Find jobs → Job board**, then select **Search**. Use **Load more** to request another page. These providers are searched on demand, separately from the automatic public feeds.
+
+- **Lever** needs no credentials. Enter a company slug from a `jobs.lever.co` employer board, such as `palantir`. The title and location filters apply to the employer pages as they load.
+- **USAJOBS** requires `USAJOBS_API_KEY` and `USAJOBS_EMAIL`, the email used for the API registration.
+- **Adzuna** requires `ADZUNA_APP_ID` and `ADZUNA_APP_KEY`. This adapter searches the U.S. catalog. Its free access is intended for evaluation and this site caps it at 20 requests per UTC calendar month.
+- **JSearch** requires `JSEARCH_RAPIDAPI_KEY` and an active RapidAPI subscription to the JSearch API. This adapter uses the U.S. catalog. Confirm the terms of the specific provider plan before activating it.
+- **Arbeitnow** is included in the automatic public feed refresh. **The Muse** is an external link. JobSpy is a Python scraper and has no NextRole adapter.
+
+Add credentials through the private site's server settings. NextRole caps USAJOBS and JSearch at 60 requests each per UTC calendar month. Provider limits can be lower. The local SQLite server does not proxy these providers.
