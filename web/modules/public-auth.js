@@ -37,43 +37,49 @@ const modes = {
   signin: "Sign in",
   signup: "Create account",
   forgot: "Reset password",
+  verify: "Resend verification email",
   reset: "Set new password",
 };
 
-function formMarkup(mode, status) {
+function formMarkup(mode, status, email) {
   const signup = mode === "signup";
   return `<section class="panel sign-in-panel">
     <h1>${modes[mode]}</h1>
     <p class="muted">Use your NextRole account to save your applications and resumes.</p>
     <form class="stack" id="public-auth-form">
       ${signup ? '<label>Username<input name="username" autocomplete="username" required maxlength="40" minlength="2"></label>' : ""}
-      ${mode !== "reset" ? '<label>Email<input name="email" type="email" autocomplete="email" required maxlength="254"></label>' : ""}
-      ${mode !== "forgot" ? `<label>${mode === "reset" ? "New password" : "Password"}<input name="password" type="password" autocomplete="${mode === "signin" ? "current-password" : "new-password"}" required maxlength="128" ${mode !== "signin" ? 'minlength="12"' : ""}></label>` : ""}
+      ${mode !== "reset" ? `<label>Email<input name="email" type="email" autocomplete="email" required maxlength="254" value="${esc(email)}"></label>` : ""}
+      ${!["forgot", "verify"].includes(mode) ? `<label>${mode === "reset" ? "New password" : "Password"}<input name="password" type="password" autocomplete="${mode === "signin" ? "current-password" : "new-password"}" required maxlength="128" ${mode !== "signin" ? 'minlength="12"' : ""}></label>` : ""}
       <button type="submit">${modes[mode]}</button>
     </form>
     <p class="muted" role="status" id="auth-status">${esc(status)}</p>
     <div class="actions">
-      ${mode === "signin" ? '<button type="button" class="secondary" data-auth-mode="signup">Create an account</button><button type="button" class="secondary" data-auth-mode="forgot">Forgot password?</button>' : '<button type="button" class="secondary" data-auth-mode="signin">Back to sign in</button>'}
+      ${mode === "signin" ? '<button type="button" class="secondary" data-auth-mode="signup">Create an account</button><button type="button" class="secondary" data-auth-mode="forgot">Forgot password?</button><button type="button" class="secondary" data-auth-mode="verify">Resend verification email</button>' : '<button type="button" class="secondary" data-auth-mode="signin">Back to sign in</button>'}
       ${mode === "signin" && config.google ? '<button type="button" class="secondary" data-auth-provider="google">Continue with Google</button>' : ""}
       ${mode === "signin" && config.linkedin ? '<button type="button" class="secondary" data-auth-provider="linkedin_oidc">Continue with LinkedIn</button>' : ""}
     </div>
   </section>`;
 }
 
-export function showPublicAuth(view, mode = "signin", status = "") {
+export function showPublicAuth(view, mode = "signin", status = "", email = "") {
   if (!client) {
     view.innerHTML =
       '<section class="panel sign-in-panel"><h1>NextRole accounts</h1><p>Account registration is unavailable until the site owner connects the authentication service.</p></section>';
     return;
   }
 
-  view.innerHTML = formMarkup(mode, status);
+  view.innerHTML = formMarkup(mode, status, email);
   const form = view.querySelector("#public-auth-form");
   const message = view.querySelector("#auth-status");
 
   for (const button of view.querySelectorAll("[data-auth-mode]")) {
     button.addEventListener("click", () =>
-      showPublicAuth(view, button.dataset.authMode),
+      showPublicAuth(
+        view,
+        button.dataset.authMode,
+        "",
+        form.elements.email?.value ?? email,
+      ),
     );
   }
   for (const button of view.querySelectorAll("[data-auth-provider]")) {
@@ -120,17 +126,35 @@ export function showPublicAuth(view, mode = "signin", status = "") {
           view,
           "signin",
           "If your account can be created, check your email to verify it before signing in.",
+          email,
+        );
+        return;
+      }
+      if (mode === "verify") {
+        const { error } = await client.resend({
+          type: "signup",
+          email,
+          options: { emailRedirectTo: authCallback() },
+        });
+        if (error) throw error;
+        showPublicAuth(
+          view,
+          "signin",
+          "If your account is awaiting verification, a new link will be sent.",
+          email,
         );
         return;
       }
       if (mode === "forgot") {
-        await client.resetPasswordForEmail(email, {
+        const { error } = await client.resetPasswordForEmail(email, {
           redirectTo: authCallback() + "?mode=reset",
         });
+        if (error) throw error;
         showPublicAuth(
           view,
           "signin",
           "If an account exists, a password reset link will be sent.",
+          email,
         );
         return;
       }
@@ -143,9 +167,18 @@ export function showPublicAuth(view, mode = "signin", status = "") {
       }
       location.assign("/");
     } catch (error) {
+      if (error?.code === "email_not_confirmed") {
+        showPublicAuth(
+          view,
+          "verify",
+          "Verify your email before signing in. You can request a new link below.",
+          email,
+        );
+        return;
+      }
       message.textContent =
-        error?.code === "email_not_confirmed"
-          ? "Verify your email before signing in."
+        error?.status === 429
+          ? "Too many requests. Wait a moment before trying again."
           : mode === "signin"
             ? "Couldn’t sign in. Check your email and password or use Forgot password."
             : "Couldn’t complete your request. Check the form or try again.";
