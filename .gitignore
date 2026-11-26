@@ -1,0 +1,4 @@
+.nextrole/
+node_modules/
+.env
+.env.*
