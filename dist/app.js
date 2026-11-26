@@ -19,6 +19,8 @@ let resultPage = 1;
 const feedSources = [
   {name:'Remote OK', key:feedKey, load:loadRemote},
   {name:'Jobicy', key:'nextrole-jobicy-v1', load:loadJobicy},
+  {name:'Remotive', key:'nextrole-remotive-v1', load:loadRemotive},
+  {name:'Arbeitnow', key:'nextrole-arbeitnow-v1', load:loadArbeitnow},
 ];
 for(const source of feedSources){
   source.cache={jobs:[],updatedAt:0};
@@ -53,7 +55,7 @@ const feedReady=Promise.all(feedSources.map(async source=>{
   if(Array.isArray(cached?.jobs)&&cached.updatedAt>source.cache.updatedAt)source.cache=cached;
 }));
 const defaultTitle = 'Software Engineer';
-let search = {keyword:defaultTitle,location:'',minPay:'',maxPay:'',fresh:false};
+let search = {keyword:defaultTitle,location:'',minPay:'',maxPay:'',fresh:false,source:''};
 try {search = {...search,...JSON.parse(localStorage.getItem(searchKey))};} catch {}
 let trackerFilter = 'All', toastTimer;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -96,7 +98,7 @@ function matchingJobs() {
     const titleMatch = title.every(term=>titleWords.some(word=>word.startsWith(term)));
     const relatedEngineering = title.join(' ')==='software engineer' && engineeringTitle.test(job.title);
     const salaryMatch = (!min || (job.maxPay ?? job.minPay) >= min) && (!max || ((job.minPay ?? job.maxPay)>0 && (job.minPay ?? job.maxPay)<=max));
-    return (titleMatch || relatedEngineering) && location.every(term=>locationWords.some(word=>word.startsWith(term))) && salaryMatch && (!search.fresh || job.postedAt >= cutoff);
+    return (!search.source || job.source===search.source) && (titleMatch || relatedEngineering) && location.every(term=>locationWords.some(word=>word.startsWith(term))) && salaryMatch && (!search.fresh || job.postedAt >= cutoff);
   }).sort((a,b)=>b.postedAt-a.postedAt);
 }
 function discover(){
@@ -107,7 +109,7 @@ function discover(){
   const jobs = allJobs.slice(start,start+pageSize);
   const pagination = totalPages>1?`<nav class="inline job-pages" aria-label="Job result pages"><button class="secondary" data-act="page" data-id="${resultPage-1}" ${resultPage===1?'disabled':''}>Previous</button><span>Page ${resultPage} of ${totalPages}</span><button class="secondary" data-act="page" data-id="${resultPage+1}" ${resultPage===totalPages?'disabled':''}>Next</button></nav>`:'';
 
-  const {keyword,location,minPay,maxPay,fresh}=search;
+  const {keyword,location,minPay,maxPay,fresh,source}=search;
   const params = new URLSearchParams({keywords:keyword,location});
   const google = new URLSearchParams({q:[keyword||'jobs',location].filter(Boolean).join(' '),udm:'8'});
   const updated = feedSources.filter(source=>source.cache.updatedAt).map(source=>source.name+' '+new Date(source.cache.updatedAt).toLocaleString()).join(' · ');
@@ -118,13 +120,14 @@ function discover(){
   <label>Job title<input name="keyword" value="${esc(keyword)}" placeholder="Any job title"></label>
   <label>Location<input name="location" value="${esc(location)}" placeholder="City, country, or remote"></label>
   <label>Minimum salary<input type="number" name="minPay" value="${esc(minPay)}" min="1" step="1" placeholder="e.g. 100000"></label>
-  <label>Maximum salary<input type="number" name="maxPay" value="${esc(maxPay)}" min="1" step="1" placeholder="Any maximum"></label></div>
+  <label>Maximum salary<input type="number" name="maxPay" value="${esc(maxPay)}" min="1" step="1" placeholder="Any maximum"></label>
+  <label>Job board<select name="source"><option value="">All boards</option>${feedSources.map(board=>`<option ${source===board.name?'selected':''}>${board.name}</option>`).join('')}</select></label></div>
   <label class="check filter-check"><input type="checkbox" name="fresh" ${fresh?'checked':''}>Posted in the last 24 hours</label><div><button>Apply and remember filters</button></div></form>
-  <p class="muted feed-status">Salary and posting-date filters apply to the in-app results. Salary uses Remote OK’s reported figures and Jobicy’s annual USD ranges. Listings without comparable pay are excluded when a range is set.</p></section>
-  <div class="grid"><section class="panel"><div class="heading"><h2 id="job-results" tabindex="-1">Remote jobs</h2><button class="secondary" data-act="refresh" ${refreshing?'disabled':''}>Refresh now</button></div>
+  <p class="muted feed-status">Salary and posting-date filters apply to the in-app results. Salary uses Remote OK’s reported figures and Jobicy’s annual USD ranges. Remotive pay is displayed as published. Listings without comparable pay are excluded when a range is set.</p></section>
+  <div class="grid"><section class="panel"><div class="heading"><h2 id="job-results" tabindex="-1">Job results</h2><button class="secondary" data-act="refresh" ${refreshing?'disabled':''}>Refresh now</button></div>
   <p class="muted feed-status" role="status">${esc(status)}${feedError?'<br>'+esc(feedError):''}${updated?'<br>Last updated · '+esc(updated):''}</p>
-  ${jobs.map(job=>`<div class="row"><div><h3>${esc(job.title)}</h3><small>${esc(job.company)} · ${esc(job.location)}${job.postedAt?' · '+esc(new Date(job.postedAt).toLocaleDateString()):''}<br>${esc(payLabel(job))}</small></div><div class="inline">${urlLink(job.url,'View on '+esc(job.source))}<button data-act="import" data-id="${esc(job.id)}" ${alreadySaved(job)?'disabled':''}>${alreadySaved(job)?'Saved':'Save'}</button></div></div>`).join('')}${pagination}</section>
-  <section class="panel guide"><h2>Search Google Jobs</h2><p>Use your title and location to find remote, hybrid, and on-site roles. Save a posting here to track it.</p><div class="actions"><a class="button" href="https://www.google.com/search?${esc(google)}" target="_blank" rel="noopener noreferrer">Open Google Jobs</a>${urlLink('https://www.linkedin.com/jobs/search/?'+params,'LinkedIn Jobs')}${urlLink('https://www.indeed.com/jobs?'+new URLSearchParams({q:keyword,l:location}),'Indeed')}</div><button class="secondary" data-act="add">Add a posting</button><p class="muted feed-status">The in-app feeds refresh every 24 hours while NextRole is open and checks again when you return.</p></section></div>`;
+  ${jobs.map(job=>`<div class="row"><div><h3>${esc(job.title)}</h3><small>${esc(job.company)} · ${esc(job.location)} · ${esc(job.source)}${job.postedAt?' · '+esc(new Date(job.postedAt).toLocaleDateString()):''}<br>${esc(job.salaryText||payLabel(job))}</small></div><div class="inline">${urlLink(job.url,'View on '+esc(job.source))}<button data-act="import" data-id="${esc(job.id)}" ${alreadySaved(job)?'disabled':''}>${alreadySaved(job)?'Saved':'Save'}</button></div></div>`).join('')}${pagination}</section>
+  <section class="panel guide"><h2>Search more boards</h2><p>Use your title and location to find remote, hybrid, and on-site roles. Save a posting here to track it.</p><div class="actions"><a class="button" href="https://www.google.com/search?${esc(google)}" target="_blank" rel="noopener noreferrer">Open Google Jobs</a>${urlLink('https://www.linkedin.com/jobs/search/?'+params,'LinkedIn Jobs')}${urlLink('https://www.indeed.com/jobs?'+new URLSearchParams({q:keyword,l:location}),'Indeed')}${urlLink('https://www.dice.com/jobs?'+new URLSearchParams({q:keyword,location}),'Dice')}${urlLink('https://wellfound.com/jobs','Wellfound')}${urlLink('https://www.usajobs.gov/Search/Results?'+new URLSearchParams({k:keyword,l:location}),'USAJOBS')}</div><button class="secondary" data-act="add">Add a posting</button><p class="muted feed-status">The in-app feeds refresh every 24 hours while NextRole is open and checks again when you return.</p></section></div>`;
 }
 const alreadySaved = job=>state.jobs.some(item=>item.id===job.id||safe(item.url)===job.url);
 function tracker(){return `<h1>Applications</h1><p class="muted">Track each opportunity from saved posting to offer.</p><section class="panel"><div class="heading"><label class="inline">Stage <select id="tracker-filter">${['All',...statuses].map(status=>`<option ${status===trackerFilter?'selected':''}>${status}</option>`).join('')}</select></label>${state.jobs.some(job=>job.source==='Sample')?'<button class="secondary" data-act="remove-demo">Remove sample jobs</button>':''}</div>${jobRows(state.jobs.filter(job=>trackerFilter==='All'||job.status===trackerFilter))}</section>`;}
@@ -137,6 +140,32 @@ function render(){let page=location.hash.slice(1);if(!pages.some(([id])=>id===pa
 const skillList=['Accessibility','Adobe Illustrator','Agile','Analytics','AWS','Brand strategy','Communication','Copywriting','CSS','Data analysis','Design systems','Excel','Figma','Git','Google Analytics','HTML','Interviewing','Java','JavaScript','Leadership','Machine learning','Marketing','Motion design','Node.js','Photoshop','Project management','Prototyping','Python','React','Research','Sales','SEO','SQL','Stakeholder management','Tableau','Typography','TypeScript','User research','Usability testing','UX','Wireframing'];
 const includesSkill=(body,skill)=>new RegExp('(^|[^\\w])'+skill.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?=$|[^\\w])','i').test(body);
 function skills(job){return skillList.filter(skill=>includesSkill(job.description,skill)).filter((skill,_,all)=>skill!=='Research'||!all.includes('User research'));}
+const linkedinAudiences = {
+  recruiter:{label:'Recruiter',search:'recruiter talent acquisition',ask:job=>`Are you the right person to ask about the ${job.title} opening, or could you point me to the recruiter who owns it?`},
+  manager:{label:'Hiring manager',search:'hiring manager lead',ask:()=>`What would you want the person in this role to accomplish in their first few months? I’d appreciate any perspective on the team’s priorities.`},
+  peer:{label:'Teammate',search:'',ask:()=>`I’d love to hear what the day-to-day work on the team is like. If you’re open to it, could I ask you a quick question about your experience?`},
+};
+function linkedinPeople(job,audience){
+  return 'https://www.linkedin.com/search/results/people/?'+new URLSearchParams({keywords:[job.company,job.title,audience.search].filter(Boolean).join(' ')});
+}
+function linkedinMessage(job,audience){
+  const intros={
+    recruiter:`I’m interested in the ${job.title} opening at ${job.company}. My background includes [add a relevant achievement or project].`,
+    manager:`I’m exploring the ${job.title} role at ${job.company}. I’ve worked on [add a comparable project and its outcome], and I’d like to learn more about what your team is building.`,
+    peer:`I’m exploring the ${job.title} opening at ${job.company} and wanted to reach out to someone who does similar work.`,
+  };
+  return `Hi [Name],\n\n${intros[audience]} ${linkedinAudiences[audience].ask(job)}\n\nThanks,\n[Your name]`;
+}
+function linkedinDraft(job,key){
+  const audience=linkedinAudiences[key];
+  dialog('LinkedIn message · '+audience.label,`<p class="muted">${esc(job.title)} at ${esc(job.company)}</p>
+  <form id="linkedin-draft-form" class="stack" data-id="${esc(job.id)}" data-audience="${key}">
+  <label>Recipient name <small>Optional for your outreach log</small><input name="recipient" maxlength="160" placeholder="${audience.label} name"></label>
+  <label>Message<textarea name="message" required rows="9">${esc(linkedinMessage(job,key))}</textarea></label>
+  <div class="actions"><button type="button" class="secondary" data-act="detail" data-id="${esc(job.id)}">Back to job</button>${urlLink(linkedinPeople(job,audience),'Find '+audience.label.toLowerCase()+' on LinkedIn')}
+  <button type="button" class="secondary" data-act="copy">Copy message</button><button>Log as sent</button></div>
+  </form>`);
+}
 function detail(job) {
   const terms=skills(job);
   const recruiterUrl='https://www.linkedin.com/search/results/people/?keywords='+encodeURIComponent(job.company+' recruiter '+job.title);
@@ -144,6 +173,7 @@ function detail(job) {
   dialog(job.title,`<div class="detail"><p class="muted">${esc(job.company)} · ${esc(job.location||job.source)} · ${esc(job.source)}</p><label class="inline">Stage <select id="job-stage" data-id="${esc(job.id)}">${statuses.map(status=>`<option ${job.status===status?'selected':''}>${status}</option>`).join('')}</select></label><div class="actions">${urlLink(job.url,'Open posting')}<button class="secondary" data-act="edit" data-id="${esc(job.id)}">Edit job</button><button data-act="tailor" data-id="${esc(job.id)}">Tailor resume</button><button class="secondary" data-act="task" data-id="${esc(job.id)}">Plan follow-up</button></div>
   <h3>Job description</h3><p class="description">${esc(job.description||'Add a description to get role-specific resume and skill suggestions.')}</p>
   <h3>Skills to review</h3>${terms.length?`<div class="rows">${terms.map(skill=>`<div class="row"><span>${esc(skill)} ${includesSkill(state.base,skill)?'<small>· In master resume</small>':''}</span><div class="inline">${urlLink('https://www.google.com/search?q='+encodeURIComponent(skill+' tutorial exercises'),'Resources')}<button class="secondary" data-act="task" data-id="${esc(job.id)}" data-title="${esc('Practice '+skill)}">Plan practice</button></div></div>`).join('')}</div>`:'<p class="muted">No skills in the supported keyword list were found.</p>'}
+  <h3>LinkedIn outreach</h3><div class="actions">${Object.entries(linkedinAudiences).map(([key,audience])=>`<button class="secondary" data-act="linkedin-draft" data-id="${esc(job.id)}" data-audience="${key}">${audience.label} message</button>`).join('')}</div>
   <h3>Recruiting contacts</h3><div class="actions">${urlLink(recruiterUrl,'Find recruiters')}${urlLink(hiringUrl,'Find hiring managers')}<button class="secondary" data-act="contact" data-id="${esc(job.id)}">Add contact</button></div>${job.contacts.map(contact=>`<div class="row"><div><h3>${esc(contact.name)}</h3><small>${esc(contact.role)} ${esc(contact.email)}</small></div><button data-act="draft" data-id="${esc(job.id)}" data-contact="${esc(contact.id)}">Draft message</button></div>`).join('')}
   ${job.log.length?`<h3>Logged outreach</h3>${job.log.map(item=>`<p class="description"><strong>${esc(item.name)} · ${esc(item.channel)}</strong> · ${esc(new Date(item.sent).toLocaleDateString())}<br>${esc(item.subject)}<br>${esc(item.message)}</p>`).join('')}` : ''}</div>`);
 }
@@ -187,6 +217,7 @@ function renderFeed() {
   updated.elements.location.value=draft.location;
   updated.elements.minPay.value=draft.minPay;
   updated.elements.maxPay.value=draft.maxPay;
+  updated.elements.source.value=draft.source;
   updated.elements.fresh.checked=Boolean(draft.fresh);
   if(filters.contains(active) && active.name)updated.elements[active.name]?.focus();
 }
@@ -223,6 +254,34 @@ async function loadJobicy(){
   }while(true);
   return [...jobs.values()];
 }
+function normalizeBoardJob(source,id,url,title,company,location,description,postedAt,salaryText=''){
+  const link=safe(url);
+  if(!id || typeof title!=='string' || typeof company!=='string' || !link)return null;
+  return {id:source.toLowerCase()+'-'+id,url:link,title,company,location:location||'See posting',
+    description:htmlToText(String(description||'')),postedAt,salaryText,source,status:'Saved',contacts:[],log:[]};
+}
+async function loadRemotive(){
+  const data=await getFeed('https://remotive.com/api/remote-jobs',AbortSignal.timeout(12000));
+  if(!Array.isArray(data.jobs))throw new Error('Unexpected Remotive response');
+  return data.jobs.map(row=>normalizeBoardJob('Remotive',row.id,row.url,row.title,row.company_name,
+    row.candidate_required_location,row.description,Date.parse(row.publication_date)||0,row.salary)).filter(Boolean);
+}
+async function loadArbeitnow(){
+  const endpoint='https://www.arbeitnow.com/api/job-board-api';
+  const signal=AbortSignal.timeout(25000);
+  const jobs=new Map();
+  for(let page=1;page<=3;page++){
+    const data=await getFeed(endpoint+'?page='+page,signal);
+    if(!Array.isArray(data.data))throw new Error('Unexpected Arbeitnow response');
+    for(const row of data.data){
+      const location=[row.location,row.remote?'Remote':''].filter(Boolean).join(' · ');
+      const job=normalizeBoardJob('Arbeitnow',row.slug,row.url,row.title,row.company_name,location,row.description,Number(row.created_at)*1000||0);
+      if(job)jobs.set(job.id,job);
+    }
+    if(!data.links?.next)break;
+  }
+  return [...jobs.values()];
+}
 async function refreshFeed(force=false) {
   await feedReady;
   if(refreshing || (!force && Date.now()<nextAttempt))return;
@@ -251,6 +310,7 @@ document.addEventListener('click',async event=>{
   if(act==='detail')detail(job);
   if(act==='edit')editJob(job);
   if(act==='contact')addContact(job);
+  if(act==='linkedin-draft')linkedinDraft(job,button.dataset.audience);
   if(act==='draft')draft(job,job.contacts.find(person=>person.id===contact));
   if(act==='tailor')tailor(job);
   if(act==='task')dialog('Plan a task',taskForm(id,title||'Follow up with '+job.company));
@@ -307,11 +367,17 @@ document.addEventListener('submit',event=>{
     job.contacts.push({...data,id:uuid()});
   }
   if(form.id==='draft-form'){const person=job.contacts.find(item=>item.id===form.dataset.contact);job.log.unshift({...data,name:person.name,sent:new Date().toISOString()});message='Outreach logged.';}
+  if(form.id==='linkedin-draft-form'){
+    if(!data.message.trim()){notify('Enter a message to log.');return;}
+    const audience=linkedinAudiences[form.dataset.audience];
+    job.log.unshift({name:data.recipient.trim()||audience.label,channel:'LinkedIn',subject:audience.label+' outreach',message:data.message,sent:new Date().toISOString()});
+    message='LinkedIn outreach logged.';
+  }
   if(form.id==='resume-form'){state.base=data.base;message='Master resume saved.';}
   if(form.id==='tailor-form'){tailor(findJob(data.job));return;}
   if(form.id==='variant-form'){state.variants[job.id]=data.text;message='Tailored version saved.';}
   persist();render();
-  if(['contact-form','draft-form','job-form'].includes(form.id)&&job)detail(job);
+  if(['contact-form','draft-form','linkedin-draft-form','job-form'].includes(form.id)&&job)detail(job);
   else if(form.id!=='variant-form'&&modal.open)modal.close();
   notify(message);
 });
