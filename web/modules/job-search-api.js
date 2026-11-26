@@ -1,3 +1,4 @@
+import { authHeaders } from "./public-auth.js";
 export const onDemandSources = [
   "Google Jobs",
   "USAJOBS",
@@ -17,7 +18,7 @@ export async function searchJobSource(
     source === "Google Jobs" ? "/api/google-jobs" : "/api/job-sources",
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(await authHeaders()) },
       body: JSON.stringify({ source, title, location, employer, cursor }),
     },
   );

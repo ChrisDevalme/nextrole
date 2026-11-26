@@ -1,5 +1,9 @@
 import { assets } from "./assets.js";
-import { authenticateRequest, authProvider } from "./deployment-auth.js";
+import {
+  authenticateRequest,
+  authProvider,
+  publicAuthConfig,
+} from "./deployment-auth.js";
 import { json } from "./http.js";
 import { googleJobsApi } from "./google-jobs.js";
 import { jobSourcesApi } from "./job-sources.js";
@@ -7,13 +11,26 @@ import { sessionApi } from "./session.js";
 import { workspaceApi } from "./workspace.js";
 
 export default {
-  async fetch(request, env, context) {
+  async fetch(request, env) {
     const { pathname, origin } = new URL(request.url);
     if (pathname.startsWith("/api/")) {
       const provider = authProvider(request, env);
+      if (pathname === "/api/auth-config") {
+        if (request.method !== "GET")
+          return json({ error: "Method unavailable." }, 405);
+        if (provider === "chatgpt") return json({ provider });
+        try {
+          return json({ provider, config: publicAuthConfig(env) });
+        } catch {
+          return json(
+            { provider, error: "Account service configuration is invalid." },
+            503,
+          );
+        }
+      }
       let authenticated;
       try {
-        authenticated = await authenticateRequest(request, provider, context);
+        authenticated = await authenticateRequest(request, provider, env);
       } catch {
         return json(
           {

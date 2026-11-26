@@ -6,6 +6,14 @@
   "workers_dev": true,
   "preview_urls": false,
   "keep_vars": true,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "nextrole",
+      "database_id": "20dd2858-2f8f-4330-8574-e0ff4b2d027a",
+      "migrations_dir": "drizzle"
+    }
+  ],
   "build": {
     "command": "npm run build"
   }

@@ -1,0 +1,156 @@
+import { esc } from "./html.js";
+
+let client;
+let config;
+const authCallback = () => new URL("/sign-in", location.origin).href;
+
+export async function initializePublicAuth(settings) {
+  config = settings;
+  if (!config) return;
+  const { AuthClient } = await import("/vendor/auth-client.js");
+  client = new AuthClient({
+    url: config.url + "/auth/v1",
+    headers: { apikey: config.publishableKey },
+    storageKey: "nextrole-auth:" + config.url,
+    flowType: "pkce",
+    detectSessionInUrl: true,
+    persistSession: true,
+    autoRefreshToken: true,
+  });
+}
+
+export async function authHeaders() {
+  if (!client) return {};
+  const { data } = await client.getSession();
+  const token = data.session?.access_token;
+  return token ? { Authorization: "Bearer " + token } : {};
+}
+
+export async function signOutPublicAccount() {
+  if (!client) return;
+  const { error } = await client.signOut({ scope: "local" });
+  if (error) throw error;
+  location.assign("/sign-in");
+}
+
+const modes = {
+  signin: "Sign in",
+  signup: "Create account",
+  forgot: "Reset password",
+  reset: "Set new password",
+};
+
+function formMarkup(mode, status) {
+  const signup = mode === "signup";
+  return `<section class="panel sign-in-panel">
+    <h1>${modes[mode]}</h1>
+    <p class="muted">Use your NextRole account to save your applications and resumes.</p>
+    <form class="stack" id="public-auth-form">
+      ${signup ? '<label>Username<input name="username" autocomplete="username" required maxlength="40" minlength="2"></label>' : ""}
+      ${mode !== "reset" ? '<label>Email<input name="email" type="email" autocomplete="email" required maxlength="254"></label>' : ""}
+      ${mode !== "forgot" ? `<label>${mode === "reset" ? "New password" : "Password"}<input name="password" type="password" autocomplete="${mode === "signin" ? "current-password" : "new-password"}" required maxlength="128" ${mode !== "signin" ? 'minlength="12"' : ""}></label>` : ""}
+      <button type="submit">${modes[mode]}</button>
+    </form>
+    <p class="muted" role="status" id="auth-status">${esc(status)}</p>
+    <div class="actions">
+      ${mode === "signin" ? '<button type="button" class="secondary" data-auth-mode="signup">Create an account</button><button type="button" class="secondary" data-auth-mode="forgot">Forgot password?</button>' : '<button type="button" class="secondary" data-auth-mode="signin">Back to sign in</button>'}
+      ${mode === "signin" && config.google ? '<button type="button" class="secondary" data-auth-provider="google">Continue with Google</button>' : ""}
+      ${mode === "signin" && config.linkedin ? '<button type="button" class="secondary" data-auth-provider="linkedin_oidc">Continue with LinkedIn</button>' : ""}
+    </div>
+  </section>`;
+}
+
+export function showPublicAuth(view, mode = "signin", status = "") {
+  if (!client) {
+    view.innerHTML =
+      '<section class="panel sign-in-panel"><h1>NextRole accounts</h1><p>Account registration is unavailable until the site owner connects the authentication service.</p></section>';
+    return;
+  }
+
+  view.innerHTML = formMarkup(mode, status);
+  const form = view.querySelector("#public-auth-form");
+  const message = view.querySelector("#auth-status");
+
+  for (const button of view.querySelectorAll("[data-auth-mode]")) {
+    button.addEventListener("click", () =>
+      showPublicAuth(view, button.dataset.authMode),
+    );
+  }
+  for (const button of view.querySelectorAll("[data-auth-provider]")) {
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        const { error } = await client.signInWithOAuth({
+          provider: button.dataset.authProvider,
+          options: { redirectTo: authCallback() },
+        });
+        if (error) throw error;
+      } catch {
+        message.textContent =
+          "Social sign-in is unavailable. Try email sign-in.";
+        button.disabled = false;
+      }
+    });
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const values = new FormData(form);
+    const email = String(values.get("email") || "").trim();
+    const password = String(values.get("password") || "");
+    const button = form.querySelector("button");
+    button.disabled = true;
+    message.textContent = "";
+
+    try {
+      if (mode === "signup") {
+        const username = String(values.get("username") || "").trim();
+        if (username.length < 2) {
+          message.textContent =
+            "Enter a username with at least two characters.";
+          return;
+        }
+        const { error } = await client.signUp({
+          email,
+          password,
+          options: { data: { username }, emailRedirectTo: authCallback() },
+        });
+        if (error) throw error;
+        showPublicAuth(
+          view,
+          "signin",
+          "If your account can be created, check your email to verify it before signing in.",
+        );
+        return;
+      }
+      if (mode === "forgot") {
+        await client.resetPasswordForEmail(email, {
+          redirectTo: authCallback() + "?mode=reset",
+        });
+        showPublicAuth(
+          view,
+          "signin",
+          "If an account exists, a password reset link will be sent.",
+        );
+        return;
+      }
+      if (mode === "reset") {
+        const { error } = await client.updateUser({ password });
+        if (error) throw error;
+      } else {
+        const { error } = await client.signInWithPassword({ email, password });
+        if (error) throw error;
+      }
+      location.assign("/");
+    } catch (error) {
+      message.textContent =
+        error?.code === "email_not_confirmed"
+          ? "Verify your email before signing in."
+          : mode === "signin"
+            ? "Couldn’t sign in. Check your email and password or use Forgot password."
+            : "Couldn’t complete your request. Check the form or try again.";
+    } finally {
+      button.disabled = false;
+    }
+  });
+}

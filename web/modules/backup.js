@@ -1,3 +1,4 @@
+import { authHeaders } from "./public-auth.js";
 import { localMode, session } from "./session.js";
 
 const endpoint = "/api/workspace";

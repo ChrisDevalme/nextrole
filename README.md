@@ -52,29 +52,17 @@ Sites handles authentication and supplies a signed-in account ID at the hosting 
 
 Keep Sites sign-in if it fits your public audience. Dedicated **Sign in with Google** or **Sign in with LinkedIn** buttons would need a supported identity host, provider app registration, verified callback and session handling, and account linking. Plan account migration before changing identity providers because existing D1 records use Sites-specific IDs. Before opening access, add per-account provider quotas, account deletion and export, and verify the job providers’ terms for the new audience.
 
-## Deploy independently with Cloudflare Access
+## Deploy independently with public accounts
 
-Use a Cloudflare **Worker** deployment for this option. The build bundles the frontend directly into the Worker so the request reaches it with the Cloudflare Access execution context. If your existing deployment is a Pages project or a static-assets-only Worker, deploy this Worker entry point instead.
+The standalone Worker is published at [nextrole.cdevalme.workers.dev](https://nextrole.cdevalme.workers.dev/). Cloudflare hosts the app and its D1 workspace database. Supabase handles password hashing, email verification, password resets, and OAuth. Public users never need a ChatGPT account or a Cloudflare Access invitation.
 
-1. In Cloudflare One, go to **Integrations → Identity providers** and add **One-time PIN**. This lets invited users authenticate by email.
-2. In **Workers & Pages → your NextRole Worker → Access**, select **Protect this Worker behind Access** and **All traffic**. In the resulting Access application, use an **Allow** policy that includes your email and your invited friends' email addresses, and enable One-time PIN as a login method. Remove any broad Allow or Bypass policies from this application if it should be invite-only.
-3. In Cloudflare, create or identify your D1 database. Copy `wrangler.example.jsonc` to `wrangler.jsonc`. Set the exact existing Worker name, D1 database name and ID, and keep the binding name **DB**. If you already have a Wrangler config, merge these fields while retaining your existing routes and configuration. Do not configure a separate static assets binding for this build.
-4. From the repository, run the following commands. If you have already applied the migrations by another method, inspect the database and migration history before reapplying them.
+1. Create a Supabase project for authentication. In Authentication, enable email/password signup, leave email confirmation enabled, set the minimum password length to at least 12, and add custom SMTP for delivering verification and reset emails to public users. The default SMTP delivery is limited to the Supabase project team.
+2. Set the Supabase Site URL to `https://nextrole.cdevalme.workers.dev` and allow the exact redirect URLs `https://nextrole.cdevalme.workers.dev/sign-in` and `https://nextrole.cdevalme.workers.dev/sign-in?mode=reset`.
+3. In **Cloudflare → Workers & Pages → nextrole → Settings → Variables and Secrets**, add `NEXTROLE_AUTH_URL` (the Supabase project URL) and `NEXTROLE_AUTH_PUBLISHABLE_KEY` (an `sb_publishable_` key). The browser needs the publishable key by design. Never enter a service-role or secret key here. Account data and authorization are verified server-side using Supabase Auth before accessing D1.
+4. To enable social sign-in, configure Google and/or LinkedIn (OIDC) in Supabase following their provider guides. Add `NEXTROLE_AUTH_GOOGLE=true` and/or `NEXTROLE_AUTH_LINKEDIN=true` as Cloudflare runtime variables after configuring the corresponding provider. OAuth secrets belong in Supabase, not Git or the frontend.
+5. The production URL must be reachable without a Cloudflare Access gate. Keep any private Access policy on a different deployment or hostname.
+6. Test registration from a non-team email, email verification, password login, reset, sign-out, and workspace isolation. **Settings → Save to cloud** saves an explicit copy to D1. From the prior Sites deployment, export JSON and import it into your new signed-in account to move existing workspace data.
 
-   ```sh
-   npm ci
-   npm test
-   npm run build
-   npx wrangler login
-   npx wrangler d1 migrations apply DB --remote
-   npx wrangler deploy
-   ```
+The Git-connected Cloudflare Worker builds with `npm run build` and deploys with `npx wrangler deploy`. `wrangler.jsonc` binds the production `nextrole` D1 database to `DB`. Its three initial tables were applied in the D1 Dashboard console. For a fresh database, bind its own database ID and apply the SQL in `drizzle/` in order.
 
-   For a GitHub-connected Workers build, use `npm run build` as the build command and `npx wrangler deploy` as the deploy command once the Wrangler configuration is available to the build.
-
-5. Open the Worker's production URL in a private browser window. Cloudflare should present the email code prompt before NextRole loads. After signing in, verify **Settings → Account** displays your email, confirm **Save to cloud** and **Restore from cloud** work, and test **Sign out**. Reopen the production URL to see the Cloudflare prompt again. Friends use that same URL with their allowlisted emails.
-6. To carry over your old workspace, export its JSON backup from the Sites deployment, import it on the Cloudflare deployment, and save it to cloud. The two deployments use different account IDs and database bindings.
-
-If Cloudflare displays the email prompt but NextRole still displays a ChatGPT button, the Worker is likely running the previous build. If NextRole says Cloudflare did not authenticate the request, check that the Access policy protects the exact hostname and the Worker is deployed without a separate assets router. If sign-in works but cloud save fails, verify the **DB** binding and applied migrations.
-
-References: [Worker Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/), [one-time PIN](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/), [D1 setup](https://developers.cloudflare.com/d1/get-started/).
+References: [password authentication](https://supabase.com/docs/guides/auth/passwords), [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp), [Google OAuth](https://supabase.com/docs/guides/auth/social-sign-in/auth-google), [LinkedIn OpenID Connect](https://supabase.com/docs/guides/auth/social-sign-in/auth-linkedin).

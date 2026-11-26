@@ -39,6 +39,23 @@ const assets = Object.fromEntries(
   ),
 );
 
+const authClient = await build({
+  stdin: {
+    contents: 'export { AuthClient } from "@supabase/auth-js";',
+    resolveDir: fileURLToPath(root),
+  },
+  bundle: true,
+  format: "esm",
+  platform: "browser",
+  target: "es2022",
+  minify: true,
+  write: false,
+});
+assets["/vendor/auth-client.js"] = {
+  type: types[".js"],
+  body: authClient.outputFiles[0].text,
+};
+
 await build({
   absWorkingDir: fileURLToPath(root),
   entryPoints: ["worker/index.js"],
