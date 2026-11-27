@@ -5,6 +5,8 @@ export const onDemandSources = [
   "Lever",
   "Adzuna",
   "JSearch",
+  "Active Jobs DB",
+  "LinkedIn Job Search",
 ];
 
 const recentPages = new Map();

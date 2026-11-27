@@ -18,6 +18,18 @@ const externalJobSources = {
     search: jsearchJobs,
     monthlyLimit: 60,
   },
+  "Active Jobs DB": fantasticProvider(
+    "Active Jobs DB",
+    "active-jobs-db",
+    "active-ats",
+    "ACTIVE_JOBS_DB_MONTHLY_LIMIT",
+  ),
+  "LinkedIn Job Search": fantasticProvider(
+    "LinkedIn Job Search",
+    "linkedin-job-search-api",
+    "active-jb",
+    "LINKEDIN_JOB_SEARCH_MONTHLY_LIMIT",
+  ),
 };
 
 function listing(
@@ -232,6 +244,54 @@ async function jsearchJobs({ title, location, cursor }, env) {
   return { jobs, cursor: data.data.cursor || null };
 }
 
+function fantasticProvider(source, host, endpoint, quotaSetting) {
+  return {
+    keys: ["RAPIDAPI_KEY", quotaSetting],
+    quotaSetting,
+    requiresTitle: true,
+    async search({ title, location, cursor }, env) {
+      const page = Number(cursor || 1);
+      const limit = 10;
+      const url = new URL("https://" + host + ".p.rapidapi.com/" + endpoint);
+      url.search = new URLSearchParams({
+        title,
+        time_frame: "7d",
+        description_format: "text",
+        limit: String(limit),
+        offset: String((page - 1) * limit),
+      });
+      if (location) url.searchParams.set("location", location);
+      if (endpoint === "active-jb") url.searchParams.set("source", "linkedin");
+      const data = await providerJson(url, {
+        "X-RapidAPI-Host": url.hostname,
+        "X-RapidAPI-Key": env.RAPIDAPI_KEY,
+      });
+      if (!Array.isArray(data))
+        throw new Error("Unexpected Fantastic.jobs response");
+      const jobs = data
+        .map((job) =>
+          listing(
+            source,
+            job?.id,
+            job?.title,
+            job?.organization || "Employer not listed",
+            Array.isArray(job?.locations_derived)
+              ? job.locations_derived.join(" · ")
+              : "",
+            job?.description_text,
+            job?.url,
+            { postedAt: Date.parse(job?.date_posted) || 0 },
+          ),
+        )
+        .filter(Boolean);
+      return {
+        jobs,
+        cursor: data.length === limit && page < 999 ? String(page + 1) : null,
+      };
+    },
+  };
+}
+
 const reserveProviderSearch = `INSERT INTO job_provider_usage(provider,month,requests) VALUES(?,?,1)
   ON CONFLICT(provider,month) DO UPDATE SET requests=requests+1 WHERE requests < ?`;
 
@@ -252,7 +312,8 @@ export async function jobSourcesApi(request, env, origin) {
     !provider ||
     typeof title !== "string" ||
     title.length > 160 ||
-    (["Adzuna", "JSearch"].includes(source) && !title.trim()) ||
+    ((provider.requiresTitle || ["Adzuna", "JSearch"].includes(source)) &&
+      !title.trim()) ||
     typeof location !== "string" ||
     location.length > 160 ||
     (cursor !== undefined &&
@@ -288,11 +349,24 @@ export async function jobSourcesApi(request, env, origin) {
       },
       503,
     );
+  const monthlyLimit = provider.quotaSetting
+    ? Number(env[provider.quotaSetting])
+    : provider.monthlyLimit;
+  if (
+    provider.quotaSetting &&
+    (!Number.isSafeInteger(monthlyLimit) || monthlyLimit < 1)
+  )
+    return json(
+      {
+        error: "Configure a positive monthly request limit for " + source + ".",
+      },
+      503,
+    );
   try {
-    if (provider.monthlyLimit) {
+    if (monthlyLimit) {
       const month = new Date().toISOString().slice(0, 7);
       const reservation = await env.DB.prepare(reserveProviderSearch)
-        .bind(source, month, provider.monthlyLimit)
+        .bind(source, month, monthlyLimit)
         .run();
       if (reservation.meta.changes !== 1)
         return json(

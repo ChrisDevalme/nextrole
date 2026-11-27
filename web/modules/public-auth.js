@@ -176,6 +176,16 @@ export function showPublicAuth(view, mode = "signin", status = "", email = "") {
         );
         return;
       }
+      if (mode === "signup" && error?.code === "email_address_invalid") {
+        message.textContent =
+          "This email address was rejected. Check for typos or use another email address you can access.";
+        return;
+      }
+      if (mode === "signup" && error?.code === "email_address_not_authorized") {
+        message.textContent =
+          "NextRole can’t send a verification email to this address yet.";
+        return;
+      }
       message.textContent =
         error?.status === 429
           ? "Too many requests. Wait a moment before trying again."

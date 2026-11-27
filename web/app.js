@@ -417,7 +417,9 @@ document.addEventListener("submit", (event) => {
       return;
     }
     if (
-      ["Adzuna", "JSearch"].includes(filters.source) &&
+      ["Adzuna", "JSearch", "Active Jobs DB", "LinkedIn Job Search"].includes(
+        filters.source,
+      ) &&
       !filters.keyword.trim()
     ) {
       notify("Enter a job title for " + filters.source + ".");
