@@ -59,7 +59,9 @@ export async function fillFromLink(button, kind, job) {
         title: data.title,
         company: data.company,
         location: data.location,
-        description: description.content.textContent.trim().slice(0, 40000),
+        description: data.descriptionIsPlainText
+          ? data.description
+          : description.content.textContent.trim().slice(0, 40000),
       })) {
         if (value && !form.elements[field].value.trim())
           form.elements[field].value = value;

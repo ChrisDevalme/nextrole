@@ -129,6 +129,7 @@ test("blocked LinkedIn lookup uses one quota-controlled exact match", async (t) 
   const env = {
     RAPIDAPI_KEY: "test-key",
     LINKEDIN_JOB_SEARCH_MONTHLY_LIMIT: "2",
+    OMKAR_LINKEDIN_MONTHLY_LIMIT: "0",
     DB: {
       prepare: () => ({
         bind: (source) => {
@@ -157,4 +158,49 @@ test("blocked LinkedIn lookup uses one quota-controlled exact match", async (t) 
   assert.equal(response.status, 200);
   assert.equal((await response.json()).title, "Engineer");
   assert.equal(fetch.mock.callCount(), 2);
+});
+
+test("Omkar lookup reserves one request and sends only the posting ID", async (t) => {
+  const { lookupLinkedInPosting } = await import("../worker/job-sources.js");
+  const fetch = t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(
+      url.hostname,
+      "best-linkedin-jobs-scraper-free-1000-calls.p.rapidapi.com",
+    );
+    assert.equal(url.pathname + url.search, "/jobs/details?job=123");
+    assert.equal(options.headers["X-RapidAPI-Key"], "test-key");
+    return Response.json({
+      id: "123",
+      title: "Engineer",
+      company: { name: "Example" },
+      location: "Remote",
+      description_text: "Build tools",
+    });
+  });
+  let changes = 1;
+  const env = {
+    RAPIDAPI_KEY: "test-key",
+    DB: {
+      prepare: () => ({
+        bind: (source, month, limit) => {
+          assert.equal(source, "Omkar LinkedIn Job Details");
+          assert.equal(limit, 60);
+          return { run: async () => ({ meta: { changes } }) };
+        },
+      }),
+    },
+  };
+  assert.deepEqual((await lookupLinkedInPosting("123", env)).details, {
+    title: "Engineer",
+    company: "Example",
+    location: "Remote",
+    description: "Build tools",
+    descriptionIsPlainText: true,
+  });
+  changes = 0;
+  assert.match(
+    (await lookupLinkedInPosting("123", env)).error,
+    /monthly request limit/,
+  );
+  assert.equal(fetch.mock.callCount(), 1);
 });

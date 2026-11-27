@@ -309,7 +309,54 @@ async function reserveSearch(env, source, limit) {
   return reservation.meta.changes === 1;
 }
 
+async function lookupOmkarPosting(id, env, limit) {
+  if (!(await reserveSearch(env, "Omkar LinkedIn Job Details", limit)))
+    return {
+      error: "LinkedIn job autofill reached its monthly request limit.",
+    };
+  const url = new URL(
+    "https://best-linkedin-jobs-scraper-free-1000-calls.p.rapidapi.com/jobs/details",
+  );
+  url.searchParams.set("job", id);
+  const job = await providerJson(url, {
+    "X-RapidAPI-Host": url.hostname,
+    "X-RapidAPI-Key": env.RAPIDAPI_KEY,
+  });
+  if (
+    String(job?.id) !== id ||
+    typeof job.title !== "string" ||
+    !job.title.trim()
+  )
+    return {
+      error: "The job details provider did not return this LinkedIn posting.",
+    };
+  const field = (text, limit) =>
+    typeof text === "string" ? text.trim().slice(0, limit) : "";
+  return {
+    details: {
+      title: field(job.title, 160),
+      company: field(job.company?.name, 120),
+      location: field(job.location, 200),
+      description: field(job.description_text, 40000),
+      descriptionIsPlainText: true,
+    },
+  };
+}
+
 export async function lookupLinkedInPosting(id, env) {
+  const omkarLimit = Number(env.OMKAR_LINKEDIN_MONTHLY_LIMIT ?? 60);
+  if (env.RAPIDAPI_KEY && omkarLimit !== 0) {
+    if (
+      !Number.isSafeInteger(omkarLimit) ||
+      omkarLimit < 1 ||
+      omkarLimit > 1000
+    )
+      return {
+        error:
+          "Set OMKAR_LINKEDIN_MONTHLY_LIMIT to a whole number from 0 to 1000.",
+      };
+    return lookupOmkarPosting(id, env, omkarLimit);
+  }
   const source = "LinkedIn Job Search";
   const provider = externalJobSources[source];
   const limit = Number(env[provider.quotaSetting]);
