@@ -65,3 +65,30 @@ test("people search requires a session and reserves quota for one Kytro request"
   });
   assert.equal(fetch.mock.callCount(), 1);
 });
+
+test("Kytro reports access denial and pending responses separately", async (t) => {
+  const { kytroRequest } = await import("../worker/kytro.js");
+  let upstreamStatus = 403;
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () => new Response(null, { status: upstreamStatus }),
+  );
+  const env = {
+    RAPIDAPI_KEY: "test-key",
+    DB: {
+      prepare: () => ({
+        bind: () => ({ run: async () => ({ meta: { changes: 1 } }) }),
+      }),
+    },
+  };
+  const lookup = () =>
+    kytroRequest(
+      "/v1/profile-by-url",
+      { url: "https://www.linkedin.com/in/example" },
+      env,
+    );
+  assert.match((await lookup()).error, /HTTP 403/);
+  upstreamStatus = 202;
+  assert.match((await lookup()).error, /still preparing/);
+});

@@ -66,7 +66,7 @@ function listing(
   };
 }
 
-export async function providerJson(url, headers = {}) {
+async function providerJson(url, headers = {}) {
   const response = await fetch(url, {
     headers,
     redirect: "manual",
