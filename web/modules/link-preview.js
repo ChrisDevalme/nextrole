@@ -35,6 +35,10 @@ export async function fillFromLink(button, kind, job) {
       body: JSON.stringify({ kind, url }),
     });
     const data = await response.json().catch(() => null);
+    if (response.status === 401)
+      throw new Error(
+        "Your NextRole session could not be verified. Sign in again, then retry the lookup.",
+      );
     if (!response.ok || !data)
       throw new Error(data?.error || "Link lookup is unavailable.");
     if (input.value.trim() !== url) {

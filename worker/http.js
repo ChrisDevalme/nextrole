@@ -17,16 +17,17 @@ export function isSameOriginJson(request, origin) {
   );
 }
 
-export function checkSearchRequest(request, origin) {
+export function checkSearchRequest(
+  request,
+  origin,
+  action = "search this job board",
+) {
   if (!accountId(request))
-    return json({ error: "Sign in to search this job board." }, 401);
+    return json({ error: "Sign in to " + action + "." }, 401);
   if (request.method !== "POST")
     return json({ error: "Method unavailable." }, 405);
   if (!isSameOriginJson(request, origin)) {
-    return json(
-      { error: "Open NextRole directly to search this job board." },
-      403,
-    );
+    return json({ error: "Open NextRole directly to " + action + "." }, 403);
   }
   return null;
 }

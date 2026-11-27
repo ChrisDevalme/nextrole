@@ -146,7 +146,7 @@ function profileDetails(documents, meta) {
 }
 
 export async function linkPreviewApi(request, origin) {
-  const invalid = checkSearchRequest(request, origin);
+  const invalid = checkSearchRequest(request, origin, "look up this link");
   if (invalid) return invalid;
   const { kind, url: value } = (await readBody(request, 4096)) || {};
   const url = previewUrl(value, kind);
