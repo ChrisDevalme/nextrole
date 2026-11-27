@@ -44,8 +44,6 @@ export function detail(job) {
   dialog(
     job.title,
     `<div class="detail"><p class="muted">${esc(job.company)} · ${esc(job.location || job.source)} · ${esc(job.source)}</p><label class="inline">Stage <select id="job-stage" data-id="${esc(job.id)}">${statuses.map((status) => `<option ${job.status === status ? "selected" : ""}>${status}</option>`).join("")}</select></label><div class="actions">${urlLink(job.url, "Open posting")}<button class="secondary" data-act="edit" data-id="${esc(job.id)}">Edit job</button><button data-act="tailor" data-id="${esc(job.id)}">Tailor resume</button><button class="secondary" data-act="task" data-id="${esc(job.id)}">Plan follow-up</button></div>
-  <h3>Job description</h3><p class="description">${esc(job.description || "Add a description to get role-specific resume and skill suggestions.")}</p>
-  <h3>Skills to review</h3>${terms.length ? `<div class="rows">${terms.map((skill) => `<div class="row"><span>${esc(skill)} ${includesSkill(state.base, skill) ? "<small>· In master resume</small>" : ""}</span><div class="inline">${urlLink("https://www.google.com/search?q=" + encodeURIComponent(skill + " tutorial exercises"), "Resources")}<button class="secondary" data-act="task" data-id="${esc(job.id)}" data-title="${esc("Practice " + skill)}">Plan practice</button></div></div>`).join("")}</div>` : '<p class="muted">No skills in the supported keyword list were found.</p>'}
   <h3>LinkedIn outreach</h3><div class="actions">${Object.entries(
     linkedinAudiences,
   )
@@ -55,6 +53,8 @@ export function detail(job) {
     )
     .join("")}</div>
   <h3>Recruiting contacts</h3><div class="actions">${urlLink(recruiterUrl, "Find recruiters")}${urlLink(hiringUrl, "Find hiring managers")}<button class="secondary" data-act="contact" data-id="${esc(job.id)}">Add contact</button></div>${job.contacts.map((contact) => `<div class="row"><div><h3>${esc(contact.name)}</h3><small>${esc(contact.role)} ${esc(contact.email)}</small></div><button data-act="draft" data-id="${esc(job.id)}" data-contact="${esc(contact.id)}">Draft message</button></div>`).join("")}
+  <h3>Job description</h3><p class="description">${esc(job.description || "Add a description to get role-specific resume and skill suggestions.")}</p>
+  <h3>Skills to review</h3>${terms.length ? `<div class="rows">${terms.map((skill) => `<div class="row"><span>${esc(skill)} ${includesSkill(state.base, skill) ? "<small>· In master resume</small>" : ""}</span><div class="inline">${urlLink("https://www.google.com/search?q=" + encodeURIComponent(skill + " tutorial exercises"), "Resources")}<button class="secondary" data-act="task" data-id="${esc(job.id)}" data-title="${esc("Practice " + skill)}">Plan practice</button></div></div>`).join("")}</div>` : '<p class="muted">No skills in the supported keyword list were found.</p>'}
   ${job.log.length ? `<h3>Logged outreach</h3>${job.log.map((item) => `<p class="description"><strong>${esc(item.name)} · ${esc(item.channel)}</strong> · ${esc(new Date(item.sent).toLocaleDateString())}<br>${esc(item.subject)}<br>${esc(item.message)}</p>`).join("")}` : ""}</div>`,
   );
 }
