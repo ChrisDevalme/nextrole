@@ -161,11 +161,20 @@ export async function linkPreviewApi(request, origin) {
       400,
     );
   try {
-    const response = await fetch(url, {
+    const options = {
       redirect: "manual",
       signal: AbortSignal.timeout(8000),
       headers: { Accept: "text/html" },
-    });
+    };
+    let response = await fetch(url, options);
+    if (kind === "job" && [301, 302, 303, 307, 308].includes(response.status)) {
+      const location = response.headers.get("Location");
+      const target = location && previewUrl(new URL(location, url).href, kind);
+      if (target && target.origin === url.origin) {
+        await response.body?.cancel();
+        response = await fetch(target, options);
+      }
+    }
     if (
       !response.ok ||
       !response.headers.get("Content-Type")?.startsWith("text/html")

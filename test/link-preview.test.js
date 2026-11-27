@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { jobDetails, previewUrl } from "../worker/link-preview.js";
+import {
+  jobDetails,
+  previewUrl,
+  linkPreviewApi,
+} from "../worker/link-preview.js";
 import {
   linkedinAudiences,
   linkedinMessage,
@@ -70,4 +74,37 @@ test("LinkedIn openings use recipient details and stay under the limit", () => {
     assert.ok(opening.length <= linkedinOpeningLimit);
   }
   assert.equal(new Set(openings).size, 3);
+});
+
+test("posting lookup follows a canonical redirect only on the same job board", async (t) => {
+  const origin = "https://nextrole.example";
+  for (const [location, calls] of [
+    ["/jobs/view/software-engineer-123", 2],
+    ["https://jobs.lever.co/example/123", 1],
+    ["/login", 1],
+  ]) {
+    const fetch = t.mock.method(globalThis, "fetch", async (url, options) => {
+      assert.equal(options.redirect, "manual");
+      return url.pathname === "/jobs/view/123"
+        ? new Response(null, { status: 301, headers: { Location: location } })
+        : new Response(null, { status: 404 });
+    });
+    await linkPreviewApi(
+      new Request(origin + "/api/link-preview", {
+        method: "POST",
+        headers: {
+          Origin: origin,
+          "Content-Type": "application/json",
+          "oai-authenticated-user-id": "test",
+        },
+        body: JSON.stringify({
+          kind: "job",
+          url: "https://www.linkedin.com/jobs/view/123",
+        }),
+      }),
+      origin,
+    );
+    assert.equal(fetch.mock.callCount(), calls);
+    fetch.mock.restore();
+  }
 });
