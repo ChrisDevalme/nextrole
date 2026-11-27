@@ -26,7 +26,7 @@ import {
 import { matchingJobs, payLabel } from "./modules/search.js";
 import {
   fillFromLink,
-  personalizeOpening,
+  generateOpening,
   updateOpeningCount,
 } from "./modules/link-preview.js";
 import { linkedinAudiences, linkedinOpeningLimit } from "./modules/outreach.js";
@@ -277,7 +277,7 @@ document.addEventListener("click", async (event) => {
       "profile",
       findJob(button.form.dataset.id),
     );
-  if (act === "personalize") return personalizeOpening(button.form, job);
+  if (act === "personalize") return void generateOpening(button, job);
   if (act === "add") editJob();
   if (
     act === "import-previous" &&

@@ -9,6 +9,7 @@
   "vars": {
     "NEXTROLE_AUTH_GOOGLE": "true"
   },
+  "ai": { "binding": "AI" },
   "d1_databases": [
     {
       "binding": "DB",

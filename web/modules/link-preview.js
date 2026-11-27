@@ -82,3 +82,53 @@ export async function fillFromLink(button, kind, job) {
     button.disabled = false;
   }
 }
+
+export async function generateOpening(button, job) {
+  const form = button.form;
+  const status = form.querySelector("[data-preview-status]");
+  const { recipient, recipientRole, recipientCompany, message } = form.elements;
+  const previousDraft = message.value;
+  const context = {
+    audience: form.dataset.audience,
+    jobTitle: job.title,
+    company: job.company,
+    jobContext: job.description?.slice(0, 600),
+    recipientName: recipient.value.trim().split(/\s+/)[0],
+    recipientRole: recipientRole.value,
+    recipientCompany: recipientCompany.value,
+  };
+  status.textContent = "Writing an AI opening…";
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/outreach-draft", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(await authHeaders()) },
+      body: JSON.stringify(context),
+    });
+    const data = await response.json().catch(() => null);
+    if (
+      !response.ok ||
+      typeof data?.message !== "string" ||
+      !data.message ||
+      data.message.length > linkedinOpeningLimit
+    )
+      throw new Error(data?.error || "AI drafting is temporarily unavailable.");
+    if (
+      message.value !== previousDraft ||
+      recipient.value.trim().split(/\s+/)[0] !== context.recipientName ||
+      recipientRole.value !== context.recipientRole ||
+      recipientCompany.value !== context.recipientCompany
+    ) {
+      status.textContent =
+        "The draft or recipient changed. Generate again to use the current details.";
+      return;
+    }
+    message.value = data.message;
+    updateOpeningCount(form);
+    status.textContent = "Review the AI opening before copying.";
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}

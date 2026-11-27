@@ -9,6 +9,7 @@ import { googleJobsApi } from "./google-jobs.js";
 import { jobSourcesApi } from "./job-sources.js";
 import { linkPreviewApi } from "./link-preview.js";
 import { peopleSearchApi } from "./people-search.js";
+import { outreachDraftApi } from "./outreach-draft.js";
 import { sessionApi } from "./session.js";
 import { workspaceApi } from "./workspace.js";
 
@@ -48,6 +49,8 @@ export default {
         return jobSourcesApi(authenticated, env, origin);
       if (pathname === "/api/google-jobs")
         return googleJobsApi(authenticated, env, origin);
+      if (pathname === "/api/outreach-draft")
+        return outreachDraftApi(authenticated, origin, env);
       if (pathname === "/api/people-search")
         return peopleSearchApi(authenticated, origin, env);
       if (pathname === "/api/link-preview")

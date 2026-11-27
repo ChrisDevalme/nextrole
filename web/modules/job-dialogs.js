@@ -24,7 +24,7 @@ export function linkedinDraft(job, key) {
   <label>Recipient name<input name="recipient" maxlength="160" placeholder="${audience.label} name"></label>
   <label>Current role<input name="recipientRole" maxlength="120"></label>
   <label>Current company<input name="recipientCompany" maxlength="120"></label>
-  <div><button type="button" class="secondary" data-act="personalize" data-id="${esc(job.id)}">Generate opening</button></div>
+  <div><button type="button" class="secondary" data-act="personalize" data-id="${esc(job.id)}">Generate with AI</button></div>
   <p class="muted" data-preview-status role="status"></p>
   <label>Opening message<textarea name="message" required rows="4" maxlength="${linkedinOpeningLimit}">${esc(linkedinMessage(job, key))}</textarea></label>
   <small data-message-count>${linkedinMessage(job, key).length} / ${linkedinOpeningLimit}</small>
