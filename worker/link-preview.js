@@ -1,3 +1,4 @@
+import { lookupLinkedInPosting } from "./job-sources.js";
 import { checkSearchRequest, json, readBody } from "./http.js";
 
 const jobPaths = {
@@ -145,7 +146,7 @@ function profileDetails(documents, meta) {
   };
 }
 
-export async function linkPreviewApi(request, origin) {
+export async function linkPreviewApi(request, origin, env = {}) {
   const invalid = checkSearchRequest(request, origin, "look up this link");
   if (invalid) return invalid;
   const { kind, url: value } = (await readBody(request, 4096)) || {};
@@ -180,6 +181,19 @@ export async function linkPreviewApi(request, origin) {
         await response.body?.cancel();
         response = await fetch(target, options);
       }
+    }
+    const linkedinId =
+      url.hostname === "www.linkedin.com" &&
+      url.pathname.match(/(?:\/|-)(\d+)\/?$/)?.[1];
+    if (kind === "job" && response.status === 999 && linkedinId) {
+      const { details, error } = await lookupLinkedInPosting(
+        linkedinId,
+        env,
+      ).catch(() => ({
+        error: "LinkedIn Job Search could not retrieve this posting.",
+      }));
+      if (details) return json(details);
+      return unavailable(error, "linkedin_lookup_unavailable", 999);
     }
     if (!response.ok) {
       return unavailable(

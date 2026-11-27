@@ -249,9 +249,9 @@ function fantasticProvider(source, host, endpoint, quotaSetting) {
     keys: ["RAPIDAPI_KEY", quotaSetting],
     quotaSetting,
     requiresTitle: true,
-    async search({ title, location, cursor }, env) {
+    async search({ title, location, cursor, linkedinId }, env) {
       const page = Number(cursor || 1);
-      const limit = 10;
+      const limit = linkedinId ? 1 : 10;
       const url = new URL("https://" + host + ".p.rapidapi.com/" + endpoint);
       url.search = new URLSearchParams({
         title,
@@ -260,6 +260,11 @@ function fantasticProvider(source, host, endpoint, quotaSetting) {
         limit: String(limit),
         offset: String((page - 1) * limit),
       });
+      if (linkedinId) {
+        url.searchParams.delete("title");
+        url.searchParams.set("linkedin_id", linkedinId);
+        url.searchParams.set("time_frame", "6m");
+      }
       if (location) url.searchParams.set("location", location);
       if (endpoint === "active-jb") url.searchParams.set("source", "linkedin");
       const data = await providerJson(url, {
@@ -269,6 +274,7 @@ function fantasticProvider(source, host, endpoint, quotaSetting) {
       if (!Array.isArray(data))
         throw new Error("Unexpected Fantastic.jobs response");
       const jobs = data
+        .filter((job) => !linkedinId || String(job?.linkedin_id) === linkedinId)
         .map((job) =>
           listing(
             source,
@@ -294,6 +300,42 @@ function fantasticProvider(source, host, endpoint, quotaSetting) {
 
 const reserveProviderSearch = `INSERT INTO job_provider_usage(provider,month,requests) VALUES(?,?,1)
   ON CONFLICT(provider,month) DO UPDATE SET requests=requests+1 WHERE requests < ?`;
+
+async function reserveSearch(env, source, limit) {
+  const month = new Date().toISOString().slice(0, 7);
+  const reservation = await env.DB.prepare(reserveProviderSearch)
+    .bind(source, month, limit)
+    .run();
+  return reservation.meta.changes === 1;
+}
+
+export async function lookupLinkedInPosting(id, env) {
+  const source = "LinkedIn Job Search";
+  const provider = externalJobSources[source];
+  const limit = Number(env[provider.quotaSetting]);
+  if (
+    provider.keys.some((key) => !env[key]) ||
+    !Number.isSafeInteger(limit) ||
+    limit < 1
+  )
+    return {
+      error:
+        "LinkedIn blocked direct lookup. Enable LinkedIn Job Search to import this posting.",
+    };
+  if (!(await reserveSearch(env, source, limit)))
+    return { error: "LinkedIn Job Search reached its monthly request limit." };
+  const { jobs } = await provider.search({ linkedinId: id }, env);
+  const job = jobs[0];
+  if (!job) return { error: "LinkedIn Job Search does not have this posting." };
+  return {
+    details: {
+      title: job.title,
+      company: job.company,
+      location: job.location,
+      description: job.description,
+    },
+  };
+}
 
 export async function jobSourcesApi(request, env, origin) {
   const invalid = checkSearchRequest(request, origin);
@@ -363,19 +405,11 @@ export async function jobSourcesApi(request, env, origin) {
       503,
     );
   try {
-    if (monthlyLimit) {
-      const month = new Date().toISOString().slice(0, 7);
-      const reservation = await env.DB.prepare(reserveProviderSearch)
-        .bind(source, month, monthlyLimit)
-        .run();
-      if (reservation.meta.changes !== 1)
-        return json(
-          {
-            error: "NextRole reached its monthly " + source + " request limit.",
-          },
-          429,
-        );
-    }
+    if (monthlyLimit && !(await reserveSearch(env, source, monthlyLimit)))
+      return json(
+        { error: "NextRole reached its monthly " + source + " request limit." },
+        429,
+      );
     return json(
       await provider.search(
         { title: title.trim(), location: location.trim(), cursor, employer },

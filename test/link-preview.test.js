@@ -108,3 +108,53 @@ test("posting lookup follows a canonical redirect only on the same job board", a
     fetch.mock.restore();
   }
 });
+
+test("blocked LinkedIn lookup uses one quota-controlled exact match", async (t) => {
+  const origin = "https://nextrole.example";
+  const fetch = t.mock.method(globalThis, "fetch", async (url) => {
+    if (url.hostname === "www.linkedin.com") return { status: 999 };
+    assert.equal(url.hostname, "linkedin-job-search-api.p.rapidapi.com");
+    assert.equal(url.searchParams.get("linkedin_id"), "123");
+    assert.equal(url.searchParams.get("limit"), "1");
+    return Response.json([
+      {
+        id: 4,
+        linkedin_id: 123,
+        title: "Engineer",
+        organization: "Example",
+        url: "https://www.linkedin.com/jobs/view/123",
+      },
+    ]);
+  });
+  const env = {
+    RAPIDAPI_KEY: "test-key",
+    LINKEDIN_JOB_SEARCH_MONTHLY_LIMIT: "2",
+    DB: {
+      prepare: () => ({
+        bind: (source) => {
+          assert.equal(source, "LinkedIn Job Search");
+          return { run: async () => ({ meta: { changes: 1 } }) };
+        },
+      }),
+    },
+  };
+  const response = await linkPreviewApi(
+    new Request(origin + "/api/link-preview", {
+      method: "POST",
+      headers: {
+        Origin: origin,
+        "Content-Type": "application/json",
+        "oai-authenticated-user-id": "test",
+      },
+      body: JSON.stringify({
+        kind: "job",
+        url: "https://www.linkedin.com/jobs/view/engineer-123",
+      }),
+    }),
+    origin,
+    env,
+  );
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).title, "Engineer");
+  assert.equal(fetch.mock.callCount(), 2);
+});

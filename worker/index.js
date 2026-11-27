@@ -48,7 +48,7 @@ export default {
       if (pathname === "/api/google-jobs")
         return googleJobsApi(authenticated, env, origin);
       if (pathname === "/api/link-preview")
-        return linkPreviewApi(authenticated, origin);
+        return linkPreviewApi(authenticated, origin, env);
       if (pathname === "/api/workspace")
         return workspaceApi(authenticated, env.DB, origin);
     }
