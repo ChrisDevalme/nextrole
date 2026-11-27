@@ -2,20 +2,14 @@ export const linkedinAudiences = {
   recruiter: {
     label: "Recruiter",
     search: "recruiter talent acquisition",
-    ask: (job) =>
-      `Are you the right person to ask about the ${job.title} opening, or could you point me to the recruiter who owns it?`,
   },
   manager: {
     label: "Hiring manager",
     search: "hiring manager lead",
-    ask: () =>
-      `What would you want the person in this role to accomplish in their first few months? I’d appreciate any perspective on the team’s priorities.`,
   },
   peer: {
     label: "Teammate",
     search: "",
-    ask: () =>
-      `I’d love to hear what the day-to-day work on the team is like. If you’re open to it, could I ask you a quick question about your experience?`,
   },
 };
 export function linkedinPeople(job, audience) {
@@ -28,11 +22,31 @@ export function linkedinPeople(job, audience) {
     })
   );
 }
-export function linkedinMessage(job, audience) {
-  const intros = {
-    recruiter: `I’m interested in the ${job.title} opening at ${job.company}. My background includes [add a relevant achievement or project].`,
-    manager: `I’m exploring the ${job.title} role at ${job.company}. I’ve worked on [add a comparable project and its outcome], and I’d like to learn more about what your team is building.`,
-    peer: `I’m exploring the ${job.title} opening at ${job.company} and wanted to reach out to someone who does similar work.`,
+export const linkedinOpeningLimit = 200;
+
+export function linkedinMessage(job, audience, profile = {}) {
+  const shorten = (value, limit) => {
+    const text = (value || "").trim().replace(/\s+/g, " ");
+    return text.length <= limit
+      ? text
+      : text.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/, "") + "…";
   };
-  return `Hi [Name],\n\n${intros[audience]} ${linkedinAudiences[audience].ask(job)}\n\nThanks,\n[Your name]`;
+  const firstName = shorten(profile.name?.trim().split(/\s+/)[0], 24);
+  const title = shorten(job.title, 40) || "this role";
+  const company = shorten(job.company, 26);
+  const role = shorten(profile.role, 36);
+  const recipientCompany = shorten(profile.company, 24);
+  const context = role
+    ? ` I saw you work as ${role}.`
+    : recipientCompany
+      ? ` I saw your work at ${recipientCompany}.`
+      : "";
+  const question = {
+    recruiter: "Are you the right person to ask about the opening?",
+    manager: "What’s one priority for this hire?",
+    peer: "What’s the day-to-day like on your team?",
+  }[audience];
+  const intro = `Hi${firstName ? " " + firstName : ""}, I’m exploring ${title}${company ? " at " + company : ""}.`;
+  const draft = intro + context + " " + question;
+  return draft.length <= linkedinOpeningLimit ? draft : intro + " " + question;
 }

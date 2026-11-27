@@ -1,0 +1,188 @@
+import { checkSearchRequest, json, readBody } from "./http.js";
+
+const jobPaths = {
+  "www.linkedin.com": /^\/jobs\/view\/[\w%-]+\/?$/,
+  "www.indeed.com": /^\/viewjob\/?$/,
+  "jobs.lever.co": /^\/[\w-]+\/[\w-]+\/?$/,
+  "jobs.ashbyhq.com": /^\/[\w-]+\/[\w-]+\/?$/,
+  "job-boards.greenhouse.io": /^\/[\w-]+\/jobs\/\d+\/?$/,
+  "boards.greenhouse.io": /^\/[\w-]+\/jobs\/\d+\/?$/,
+};
+
+export function previewUrl(value, kind) {
+  if (typeof value !== "string" || value.length > 2000) return null;
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" || url.username || url.password || url.port)
+    return null;
+  const indeedId = url.searchParams.get("jk");
+  url.search = "";
+  url.hash = "";
+  if (kind === "profile") {
+    if (
+      !["linkedin.com", "www.linkedin.com"].includes(url.hostname) ||
+      !/^\/in\/[\w%-]+\/?$/.test(url.pathname)
+    )
+      return null;
+    url.hostname = "www.linkedin.com";
+    return url;
+  }
+  if (
+    kind !== "job" ||
+    !Object.hasOwn(jobPaths, url.hostname) ||
+    !jobPaths[url.hostname].test(url.pathname)
+  )
+    return null;
+  if (url.hostname === "www.indeed.com") {
+    if (!/^[a-f0-9]{16}$/i.test(indeedId || "")) return null;
+    url.searchParams.set("jk", indeedId);
+  }
+  return url;
+}
+
+const clean = (value, limit) =>
+  typeof value === "string"
+    ? value.replace(/\s+/g, " ").trim().slice(0, limit)
+    : "";
+
+function records(value) {
+  if (Array.isArray(value)) return value.flatMap(records);
+  if (!value || typeof value !== "object") return [];
+  return [value, ...records(value["@graph"])];
+}
+
+export function jobDetails(documents) {
+  const job = documents
+    .flatMap(records)
+    .find((entry) => [entry["@type"]].flat().includes("JobPosting"));
+  if (!job) return null;
+  const location = [job.jobLocation]
+    .flat()
+    .map((place) => {
+      const address = place?.address;
+      return typeof address === "string"
+        ? address
+        : [
+            address?.addressLocality,
+            address?.addressRegion,
+            address?.addressCountry,
+          ]
+            .filter((part) => typeof part === "string" && part)
+            .join(", ");
+    })
+    .filter(Boolean)
+    .join(" · ");
+  return {
+    title: clean(job.title, 160),
+    company: clean(job.hiringOrganization?.name, 120),
+    location: clean(
+      location || (job.jobLocationType === "TELECOMMUTE" ? "Remote" : ""),
+      200,
+    ),
+    description:
+      typeof job.description === "string"
+        ? job.description.slice(0, 80000)
+        : "",
+  };
+}
+
+async function metadata(response) {
+  const documents = [];
+  const meta = new Map();
+  let chunk = "";
+  let bytes = 0;
+  const reader = new HTMLRewriter()
+    .on('script[type="application/ld+json"]', {
+      text(piece) {
+        chunk += piece.text;
+        if (!piece.lastInTextNode) return;
+        try {
+          documents.push(JSON.parse(chunk));
+        } catch {}
+        chunk = "";
+      },
+    })
+    .on("meta", {
+      element(tag) {
+        const key = tag.getAttribute("property");
+        if (["og:title", "og:description", "og:type"].includes(key))
+          meta.set(key, tag.getAttribute("content"));
+      },
+    })
+    .transform(response)
+    .body.getReader();
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) return { documents, meta };
+    bytes += value.byteLength;
+    if (bytes > 2_000_000) {
+      await reader.cancel();
+      throw new Error("Page too large");
+    }
+  }
+}
+
+function profileDetails(documents, meta) {
+  const person = documents
+    .flatMap(records)
+    .find((entry) => [entry["@type"]].flat().includes("Person"));
+  const parts = (meta.get("og:title") || "").split(/\s+[|–-]\s+/);
+  const profilePage = /^profile$/i.test(meta.get("og:type") || "");
+  const name = clean(person?.name || (profilePage ? parts[0] : ""), 160);
+  if (!name) return null;
+  return {
+    name,
+    role: clean(
+      person?.jobTitle ||
+        (profilePage && parts[1] !== "LinkedIn" ? parts[1] : ""),
+      120,
+    ),
+    company: clean(person?.worksFor?.name, 120),
+  };
+}
+
+export async function linkPreviewApi(request, origin) {
+  const invalid = checkSearchRequest(request, origin);
+  if (invalid) return invalid;
+  const { kind, url: value } = (await readBody(request, 4096)) || {};
+  const url = previewUrl(value, kind);
+  if (!url)
+    return json(
+      {
+        error:
+          kind === "profile"
+            ? "Enter a public LinkedIn /in/ profile link."
+            : "Use a direct LinkedIn, Indeed, Lever, Ashby, or Greenhouse posting link.",
+      },
+      400,
+    );
+  try {
+    const response = await fetch(url, {
+      redirect: "manual",
+      signal: AbortSignal.timeout(8000),
+      headers: { Accept: "text/html" },
+    });
+    if (
+      !response.ok ||
+      !response.headers.get("Content-Type")?.startsWith("text/html")
+    )
+      throw new Error("Page unavailable");
+    const { documents, meta } = await metadata(response);
+    const details =
+      kind === "job" ? jobDetails(documents) : profileDetails(documents, meta);
+    if (details && Object.values(details).some(Boolean)) return json(details);
+  } catch {}
+  return json(
+    {
+      error:
+        kind === "profile"
+          ? "Couldn’t read this public profile. Enter the recipient’s name and role below."
+          : "Couldn’t read the posting details. You can still enter them below.",
+    },
+    422,
+  );
+}

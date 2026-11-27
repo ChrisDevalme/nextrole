@@ -3,6 +3,7 @@ import {
   linkedinAudiences,
   linkedinPeople,
   linkedinMessage,
+  linkedinOpeningLimit,
 } from "./outreach.js";
 import { includesSkill, skills } from "./skills.js";
 import { state } from "./workspace.js";
@@ -15,8 +16,15 @@ export function linkedinDraft(job, key) {
     "LinkedIn message · " + audience.label,
     `<p class="muted">${esc(job.title)} at ${esc(job.company)}</p>
   <form id="linkedin-draft-form" class="stack" data-id="${esc(job.id)}" data-audience="${key}">
-  <label>Recipient name <small>Optional for your outreach log</small><input name="recipient" maxlength="160" placeholder="${audience.label} name"></label>
-  <label>Message<textarea name="message" required rows="9">${esc(linkedinMessage(job, key))}</textarea></label>
+  <label>LinkedIn profile URL<input name="profile" type="url" placeholder="https://www.linkedin.com/in/…"></label>
+  <div><button type="button" class="secondary" data-act="lookup-profile">Look up profile</button></div>
+  <label>Recipient name<input name="recipient" maxlength="160" placeholder="${audience.label} name"></label>
+  <label>Current role<input name="recipientRole" maxlength="120"></label>
+  <label>Current company<input name="recipientCompany" maxlength="120"></label>
+  <div><button type="button" class="secondary" data-act="personalize" data-id="${esc(job.id)}">Generate opening</button></div>
+  <p class="muted" data-preview-status role="status"></p>
+  <label>Opening message<textarea name="message" required rows="4" maxlength="${linkedinOpeningLimit}">${esc(linkedinMessage(job, key))}</textarea></label>
+  <small data-message-count>${linkedinMessage(job, key).length} / ${linkedinOpeningLimit}</small>
   <div class="actions"><button type="button" class="secondary" data-act="detail" data-id="${esc(job.id)}">Back to job</button>${urlLink(linkedinPeople(job, audience), "Find " + audience.label.toLowerCase() + " on LinkedIn")}
   <button type="button" class="secondary" data-act="copy">Copy message</button><button>Log as sent</button></div>
   </form>`,
@@ -50,7 +58,7 @@ export function detail(job) {
 export function editJob(job) {
   dialog(
     job ? "Edit job" : "Add a job",
-    `<form id="job-form" class="stack" data-id="${esc(job?.id)}"><label>Job title<input name="title" required maxlength="160" value="${esc(job?.title)}"></label><label>Company<input name="company" required maxlength="120" value="${esc(job?.company)}"></label><label>Location<input name="location" value="${esc(job?.location)}"></label><label>Posting URL<input type="url" name="url" value="${esc(job?.url)}"></label><label>Job description<textarea name="description" rows="5">${esc(job?.description)}</textarea></label><div><button>Save job</button></div></form>`,
+    `<form id="job-form" class="stack" data-id="${esc(job?.id)}"><label>Posting URL<input type="url" name="url" value="${esc(job?.url)}"></label><div><button type="button" class="secondary" data-act="lookup-job">Fill from link</button></div><p class="muted" data-preview-status role="status"></p><label>Job title<input name="title" required maxlength="160" value="${esc(job?.title)}"></label><label>Company<input name="company" required maxlength="120" value="${esc(job?.company)}"></label><label>Location<input name="location" value="${esc(job?.location)}"></label><label>Job description<textarea name="description" rows="5">${esc(job?.description)}</textarea></label><div><button>Save job</button></div></form>`,
   );
 }
 export function addContact(job) {

@@ -23,7 +23,12 @@ import {
   refreshFeed,
 } from "./modules/feeds.js";
 import { matchingJobs, payLabel } from "./modules/search.js";
-import { linkedinAudiences } from "./modules/outreach.js";
+import {
+  fillFromLink,
+  personalizeOpening,
+  updateOpeningCount,
+} from "./modules/link-preview.js";
+import { linkedinAudiences, linkedinOpeningLimit } from "./modules/outreach.js";
 import { localDatabase, readBackup, writeBackup } from "./modules/backup.js";
 import { modal, notify, formData, dialog } from "./modules/ui.js";
 import { findJob } from "./modules/workspace-model.js";
@@ -263,6 +268,14 @@ document.addEventListener("click", async (event) => {
   if (!button) return;
   const { act, id, contact, title } = button.dataset;
   const job = findJob(id);
+  if (act === "lookup-job") return void fillFromLink(button, "job");
+  if (act === "lookup-profile")
+    return void fillFromLink(
+      button,
+      "profile",
+      findJob(button.form.dataset.id),
+    );
+  if (act === "personalize") return personalizeOpening(button.form, job);
   if (act === "add") editJob();
   if (
     act === "import-previous" &&
@@ -361,6 +374,13 @@ document.addEventListener("click", async (event) => {
   }
   if (act === "copy") {
     const field = modal.querySelector("[name=message]");
+    if (
+      field.form.id === "linkedin-draft-form" &&
+      field.value.length > linkedinOpeningLimit
+    ) {
+      notify("Keep the opening to 200 characters.");
+      return;
+    }
     try {
       await navigator.clipboard.writeText(field.value);
       notify("Message copied.");
@@ -544,6 +564,10 @@ document.addEventListener("submit", (event) => {
       notify("Enter a message to log.");
       return;
     }
+    if (data.message.length > linkedinOpeningLimit) {
+      notify("Keep the opening to 200 characters.");
+      return;
+    }
     const audience = linkedinAudiences[form.dataset.audience];
     job.log.unshift({
       name: data.recipient.trim() || audience.label,
@@ -578,6 +602,11 @@ document.addEventListener("submit", (event) => {
     detail(job);
   else if (form.id !== "variant-form" && modal.open) modal.close();
   notify(message);
+});
+document.addEventListener("input", (event) => {
+  const { form, name } = event.target;
+  if (form?.id === "linkedin-draft-form" && name === "message")
+    updateOpeningCount(form);
 });
 document.addEventListener("change", async (event) => {
   const input = event.target;
