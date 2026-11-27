@@ -1,3 +1,4 @@
+import { kytroRequest } from "./kytro.js";
 import { lookupLinkedInPosting } from "./job-sources.js";
 import { checkSearchRequest, json, readBody } from "./http.js";
 
@@ -194,6 +195,33 @@ export async function linkPreviewApi(request, origin, env = {}) {
       }));
       if (details) return json(details);
       return unavailable(error, "linkedin_lookup_unavailable", 999);
+    }
+    if (kind === "profile" && response.status === 999) {
+      const { data, error } = await kytroRequest(
+        "/v1/profile-by-url",
+        {
+          url: url.href,
+          fields: "full_name,current_title,headline,current_company",
+        },
+        env,
+      ).catch(() => ({
+        error:
+          "Kytro couldn’t look up this LinkedIn profile. Check your subscription or try again.",
+      }));
+      const profile = data?.data;
+      const name = clean(profile?.full_name, 160);
+      if (name)
+        return json({
+          name,
+          role:
+            clean(profile.current_title, 120) || clean(profile.headline, 120),
+          company: clean(profile.current_company, 120),
+        });
+      return unavailable(
+        error || "Kytro didn’t return public details for this profile.",
+        "linkedin_profile_unavailable",
+        999,
+      );
     }
     if (!response.ok) {
       return unavailable(

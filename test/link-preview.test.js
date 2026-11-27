@@ -204,3 +204,52 @@ test("Omkar lookup reserves one request and sends only the posting ID", async (t
   );
   assert.equal(fetch.mock.callCount(), 1);
 });
+
+test("blocked LinkedIn profiles use Kytro and strip tracking parameters", async (t) => {
+  const origin = "https://nextrole.example";
+  const fetch = t.mock.method(globalThis, "fetch", async (url) => {
+    if (url.hostname === "www.linkedin.com") return { status: 999 };
+    assert.equal(url.hostname, "linkedin-fresh-data.p.rapidapi.com");
+    assert.equal(url.pathname, "/v1/profile-by-url");
+    assert.equal(
+      url.searchParams.get("url"),
+      "https://www.linkedin.com/in/example",
+    );
+    return Response.json({
+      data: {
+        full_name: "Alex Example",
+        current_title: "Engineer",
+        current_company: "Acme",
+      },
+    });
+  });
+  const response = await linkPreviewApi(
+    new Request(origin + "/api/link-preview", {
+      method: "POST",
+      headers: {
+        Origin: origin,
+        "Content-Type": "application/json",
+        "oai-authenticated-user-id": "test",
+      },
+      body: JSON.stringify({
+        kind: "profile",
+        url: "https://www.linkedin.com/in/example?tracking=1",
+      }),
+    }),
+    origin,
+    {
+      RAPIDAPI_KEY: "test-key",
+      DB: {
+        prepare: () => ({
+          bind: () => ({ run: async () => ({ meta: { changes: 1 } }) }),
+        }),
+      },
+    },
+  );
+  assert.deepEqual(await response.json(), {
+    name: "Alex Example",
+    role: "Engineer",
+    company: "Acme",
+  });
+  assert.equal(fetch.mock.callCount(), 2);
+});
