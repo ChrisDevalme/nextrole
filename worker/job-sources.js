@@ -2,10 +2,22 @@ import { checkSearchRequest, json, readBody } from "./http.js";
 import { publicJobUrl } from "./job-links.js";
 
 const externalJobSources = {
-  USAJOBS: { keys: ["USAJOBS_API_KEY", "USAJOBS_EMAIL"], search: usajobs },
+  USAJOBS: {
+    keys: ["USAJOBS_API_KEY", "USAJOBS_EMAIL"],
+    search: usajobs,
+    monthlyLimit: 60,
+  },
   Lever: { keys: [], search: leverJobs },
-  Adzuna: { keys: ["ADZUNA_APP_ID", "ADZUNA_APP_KEY"], search: adzunaJobs },
-  JSearch: { keys: ["JSEARCH_RAPIDAPI_KEY"], search: jsearchJobs },
+  Adzuna: {
+    keys: ["ADZUNA_APP_ID", "ADZUNA_APP_KEY"],
+    search: adzunaJobs,
+    monthlyLimit: 20,
+  },
+  JSearch: {
+    keys: ["JSEARCH_RAPIDAPI_KEY"],
+    search: jsearchJobs,
+    monthlyLimit: 60,
+  },
 };
 
 function listing(
@@ -45,7 +57,7 @@ function listing(
 async function providerJson(url, headers = {}) {
   const response = await fetch(url, {
     headers,
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(15000),
   });
   if (!response.ok) throw new Error("Provider unavailable");
@@ -240,6 +252,7 @@ export async function jobSourcesApi(request, env, origin) {
     !provider ||
     typeof title !== "string" ||
     title.length > 160 ||
+    (["Adzuna", "JSearch"].includes(source) && !title.trim()) ||
     typeof location !== "string" ||
     location.length > 160 ||
     (cursor !== undefined &&
@@ -276,10 +289,10 @@ export async function jobSourcesApi(request, env, origin) {
       503,
     );
   try {
-    if (provider.keys.length) {
+    if (provider.monthlyLimit) {
       const month = new Date().toISOString().slice(0, 7);
       const reservation = await env.DB.prepare(reserveProviderSearch)
-        .bind(source, month, source === "Adzuna" ? 20 : 60)
+        .bind(source, month, provider.monthlyLimit)
         .run();
       if (reservation.meta.changes !== 1)
         return json(

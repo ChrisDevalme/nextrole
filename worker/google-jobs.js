@@ -89,7 +89,7 @@ export async function googleJobsApi(request, env, origin) {
       );
     const response = await fetch(url, {
       signal: AbortSignal.timeout(15000),
-      redirect: "error",
+      redirect: "manual",
     });
     if (response.status === 429)
       return json(
