@@ -1,3 +1,4 @@
+import { searchPeople } from "./modules/people-search.js";
 import {
   accountPanel,
   loadSession,
@@ -269,6 +270,7 @@ document.addEventListener("click", async (event) => {
   const { act, id, contact, title } = button.dataset;
   const job = findJob(id);
   if (act === "lookup-job") return void fillFromLink(button, "job");
+  if (act === "search-people") return void searchPeople(button, job);
   if (act === "lookup-profile")
     return void fillFromLink(
       button,

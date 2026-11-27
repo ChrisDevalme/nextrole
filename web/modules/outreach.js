@@ -37,7 +37,7 @@ export function linkedinMessage(job, audience, profile = {}) {
   const role = shorten(profile.role, 36);
   const recipientCompany = shorten(profile.company, 24);
   const context = role
-    ? ` I saw you work as ${role}.`
+    ? ` I noticed your work: ${role}.`
     : recipientCompany
       ? ` I saw your work at ${recipientCompany}.`
       : "";

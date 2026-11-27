@@ -66,7 +66,7 @@ function listing(
   };
 }
 
-async function providerJson(url, headers = {}) {
+export async function providerJson(url, headers = {}) {
   const response = await fetch(url, {
     headers,
     redirect: "manual",
@@ -301,7 +301,7 @@ function fantasticProvider(source, host, endpoint, quotaSetting) {
 const reserveProviderSearch = `INSERT INTO job_provider_usage(provider,month,requests) VALUES(?,?,1)
   ON CONFLICT(provider,month) DO UPDATE SET requests=requests+1 WHERE requests < ?`;
 
-async function reserveSearch(env, source, limit) {
+export async function reserveSearch(env, source, limit) {
   const month = new Date().toISOString().slice(0, 7);
   const reservation = await env.DB.prepare(reserveProviderSearch)
     .bind(source, month, limit)

@@ -16,6 +16,9 @@ export function linkedinDraft(job, key) {
     "LinkedIn message · " + audience.label,
     `<p class="muted">${esc(job.title)} at ${esc(job.company)}</p>
   <form id="linkedin-draft-form" class="stack" data-id="${esc(job.id)}" data-audience="${key}">
+  <label>Search by name<input name="personSearch" maxlength="160" placeholder="Optional · search at this company"></label>
+  <div><button type="button" class="secondary" data-act="search-people" data-id="${esc(job.id)}">Find ${audience.label.toLowerCase()}</button></div>
+  <div class="stack" data-people-results></div>
   <label>LinkedIn profile URL<input name="profile" type="url" placeholder="https://www.linkedin.com/in/…"></label>
   <div><button type="button" class="secondary" data-act="lookup-profile">Look up profile</button></div>
   <label>Recipient name<input name="recipient" maxlength="160" placeholder="${audience.label} name"></label>
