@@ -160,6 +160,12 @@ export async function linkPreviewApi(request, origin) {
       },
       400,
     );
+  const manualEntry =
+    kind === "profile"
+      ? "Enter the recipient’s name and role below."
+      : "You can still enter the posting details below.";
+  const unavailable = (error, code, upstreamStatus) =>
+    json({ error: error + " " + manualEntry, code, upstreamStatus }, 422);
   try {
     const options = {
       redirect: "manual",
@@ -175,23 +181,44 @@ export async function linkPreviewApi(request, origin) {
         response = await fetch(target, options);
       }
     }
+    if (!response.ok) {
+      return unavailable(
+        "The source site did not return the public page (HTTP " +
+          response.status +
+          ").",
+        "source_http_error",
+        response.status,
+      );
+    }
     if (
-      !response.ok ||
-      !response.headers.get("Content-Type")?.startsWith("text/html")
+      !response.headers
+        .get("Content-Type")
+        ?.toLowerCase()
+        .startsWith("text/html")
     )
-      throw new Error("Page unavailable");
+      return unavailable(
+        "The source did not return an HTML page.",
+        "source_not_html",
+      );
     const { documents, meta } = await metadata(response);
     const details =
       kind === "job" ? jobDetails(documents) : profileDetails(documents, meta);
     if (details && Object.values(details).some(Boolean)) return json(details);
-  } catch {}
-  return json(
-    {
-      error:
-        kind === "profile"
-          ? "Couldn’t read this public profile. Enter the recipient’s name and role below."
-          : "Couldn’t read the posting details. You can still enter them below.",
-    },
-    422,
+  } catch (error) {
+    if (error?.name === "TimeoutError" || error?.name === "AbortError")
+      return unavailable(
+        "The source site took too long to respond.",
+        "source_timeout",
+      );
+    return unavailable(
+      "NextRole could not load or parse the source page.",
+      "source_read_failed",
+    );
+  }
+  return unavailable(
+    kind === "job"
+      ? "The page didn’t expose structured job details."
+      : "The page didn’t expose public profile details.",
+    "source_metadata_missing",
   );
 }
