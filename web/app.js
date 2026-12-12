@@ -34,7 +34,7 @@ import {
 import { linkedinAudiences, linkedinOpeningLimit } from "./modules/outreach.js";
 import { localDatabase, readBackup, writeBackup } from "./modules/backup.js";
 import { modal, notify, formData, dialog } from "./modules/ui.js";
-import { findJob } from "./modules/workspace-model.js";
+import { findJob, removeSavedJobs } from "./modules/workspace-model.js";
 import {
   overview,
   tracker,
@@ -454,6 +454,21 @@ document.addEventListener("click", async (event) => {
       }
     }
   }
+  if (act === "remove-job" && job) {
+    if (
+      !confirm(
+        `Remove ${job.title} at ${job.company} from Applications? This also removes its contacts, outreach history, follow-up tasks, and tailored resume.`,
+      )
+    )
+      return;
+    removeSavedJobs(new Set([id]));
+    persist();
+    if (modal.open) modal.close();
+    render();
+    document.querySelector("#applications-heading")?.focus();
+    notify("Job removed from Applications.");
+    return;
+  }
   if (act === "remove-demo") {
     if (!confirm("Remove sample jobs and their related tasks and drafts?"))
       return;
@@ -462,9 +477,7 @@ document.addEventListener("click", async (event) => {
         .filter((item) => item.source === "Sample")
         .map((item) => item.id),
     );
-    state.jobs = state.jobs.filter((item) => !ids.has(item.id));
-    state.tasks = state.tasks.filter((item) => !ids.has(item.job));
-    ids.forEach((sampleId) => delete state.variants[sampleId]);
+    removeSavedJobs(ids);
     persist();
     render();
   }

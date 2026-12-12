@@ -732,3 +732,12 @@ select:focus-visible {
     font-size: 0.78rem;
   }
 }
+
+.secondary.danger {
+  color: #a12a37;
+  border-color: #efd2d6;
+}
+.secondary.danger:hover {
+  background: #fff1f2;
+  filter: none;
+}
