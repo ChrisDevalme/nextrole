@@ -126,11 +126,33 @@ async function loadJobSource(append = false) {
     if (request === remoteResults) renderFeed();
   }
 }
+const importedSource = "Imported jobs";
+const importedJobs = () => state.importedJobs ?? [];
+
+function browseImportedJobs() {
+  search = {
+    ...search,
+    source: importedSource,
+    keyword: "",
+    location: "",
+    minPay: "",
+    maxPay: "",
+    fresh: false,
+  };
+  resultPage = 1;
+  render();
+  document.querySelector("#job-results")?.focus();
+}
+
 function discover() {
   const onDemand = onDemandSources.includes(search.source);
+  const imported = search.source === importedSource;
   const allJobs = onDemand
     ? remoteResults.jobs
-    : matchingJobs(availableJobs(), search);
+    : matchingJobs(
+        imported ? importedJobs() : availableJobs(),
+        imported ? { ...search, source: "" } : search,
+      );
   const totalPages = Math.max(1, Math.ceil(allJobs.length / pageSize));
   resultPage = Math.min(resultPage, totalPages);
   const start = (resultPage - 1) * pageSize;
@@ -156,36 +178,43 @@ function discover() {
   const resultStatus = jobs.length
     ? `Showing ${start + 1}–${start + jobs.length} of ${allJobs.length} matching jobs.`
     : "No jobs match these filters. Try a broader title or open Google Jobs.";
-  const status = onDemand
-    ? remoteResults.loading
-      ? "Searching " + source + "…"
-      : remoteResults.error ||
-        (remoteResults.queried
-          ? allJobs.length
-            ? "Loaded " + allJobs.length + " " + source + " results."
-            : "No matching listings on the loaded pages."
-          : "Select Search to load " + source + " listings.")
-    : refreshing
-      ? "Checking for new listings…"
-      : updated
-        ? resultStatus
-        : "The feeds have not loaded yet.";
+  const status = imported
+    ? importedJobs().length
+      ? resultStatus
+      : "Import a file to start browsing."
+    : onDemand
+      ? remoteResults.loading
+        ? "Searching " + source + "…"
+        : remoteResults.error ||
+          (remoteResults.queried
+            ? allJobs.length
+              ? "Loaded " + allJobs.length + " " + source + " results."
+              : "No matching listings on the loaded pages."
+            : "Select Search to load " + source + " listings.")
+      : refreshing
+        ? "Checking for new listings…"
+        : updated
+          ? resultStatus
+          : "The feeds have not loaded yet.";
   return `<h1>Find jobs</h1><p class="muted">Search for your next role and save promising listings to Applications.</p>
+  <section class="panel"><div class="heading"><h2>Imported jobs</h2><button class="secondary" data-act="browse-imported" ${importedJobs().length ? "" : "disabled"}>Browse ${importedJobs().length} imported jobs</button></div><label class="stack">Import jobs from CSV or Excel<input type="file" id="import-jobs" accept=".csv,.xlsx"><small>Use Job Title and Employer or Company columns. Excel import reads the first sheet.</small></label></section>
   <section class="panel"><h2>Job search</h2><form id="search-form" class="stack"><div class="search-fields">
   <label>Job title<input name="keyword" value="${esc(keyword)}" placeholder="Any job title"></label>
   <label>Location<input name="location" value="${esc(location)}" placeholder="City, country, or remote"></label>
   <label>Minimum salary<input type="number" name="minPay" value="${esc(minPay)}" min="1" step="1" placeholder="e.g. 100000"></label>
   <label>Maximum salary<input type="number" name="maxPay" value="${esc(maxPay)}" min="1" step="1" placeholder="Any maximum"></label>
-  <label>Job board<select name="source"><option value="">All public feeds</option><optgroup label="Public feeds">${feedSources.map((board) => `<option ${source === board.name ? "selected" : ""}>${board.name}</option>`).join("")}</optgroup><optgroup label="On-demand boards">${onDemandSources.map((name) => `<option ${source === name ? "selected" : ""}>${name}</option>`).join("")}</optgroup></select></label><label id="lever-employer-field" ${source === "Lever" ? "" : "hidden"}>Lever employer slug<input name="employer" value="${esc(search.employer || "")}" placeholder="e.g. the name after jobs.lever.co/"></label></div>
+  <label>Job board<select name="source"><option value="">All public feeds</option><option ${imported ? "selected" : ""}>${importedSource}</option><optgroup label="Public feeds">${feedSources.map((board) => `<option ${source === board.name ? "selected" : ""}>${board.name}</option>`).join("")}</optgroup><optgroup label="On-demand boards">${onDemandSources.map((name) => `<option ${source === name ? "selected" : ""}>${name}</option>`).join("")}</optgroup></select></label><label id="lever-employer-field" ${source === "Lever" ? "" : "hidden"}>Lever employer slug<input name="employer" value="${esc(search.employer || "")}" placeholder="e.g. the name after jobs.lever.co/"></label></div>
   <label class="check filter-check"><input type="checkbox" name="fresh" ${fresh ? "checked" : ""}>Posted in the last 24 hours</label><div><button>Search</button></div></form>
-  <p class="muted feed-status">On-demand boards run only when selected and searched. Repeating the same search or page within 15 minutes reuses results in this tab. Salary and posting-date filters apply to the public feeds. On-demand boards use title and location. Lever searches one employer at a time. Adzuna and JSearch use U.S. results. Salary uses Remote OK’s reported figures and Jobicy’s annual USD ranges. Remotive pay is displayed as published. Listings without comparable pay are excluded when a range is set.</p></section>
-  <div class="grid"><section class="panel"><div class="heading"><h2 id="job-results" tabindex="-1">Job results</h2>${onDemand ? "" : `<button class="secondary" data-act="refresh" ${refreshing ? "disabled" : ""}>Refresh now</button>`}</div>
-  <p class="muted feed-status" role="status">${esc(status)}${!onDemand && feedError ? "<br>" + esc(feedError) : ""}${!onDemand && updated ? "<br>Last updated · " + esc(updated) : ""}</p>
-  ${jobs.map((job) => `<div class="row"><div><h3>${esc(job.title)}</h3><small>${esc(job.company)} · ${esc(job.location)} · ${esc(job.source)}${job.postedAt ? " · " + esc(new Date(job.postedAt).toLocaleDateString()) : job.postedLabel ? " · " + esc(job.postedLabel) : ""}<br>${esc(job.salaryText || payLabel(job))}${job.source === "Adzuna" ? ' <a class="adzuna-source" href="https://www.adzuna.com/" target="_blank" rel="noopener noreferrer">Adzuna</a>' : ""}</small></div><div class="inline">${urlLink(job.url, onDemand ? "Open posting" : "View on " + esc(job.source))}<button data-act="import" data-id="${esc(job.id)}" ${alreadySaved(job) ? "disabled" : ""}>${alreadySaved(job) ? "Saved" : "Save"}</button></div></div>`).join("")}${pagination}${onDemand && remoteResults.cursor ? `<div class="actions"><button class="secondary" data-act="source-more" ${remoteResults.loading ? "disabled" : ""}>Load more ${esc(source)}</button></div>` : ""}</section>
+  <p class="muted feed-status">On-demand boards run only when selected and searched. Repeating the same search or page within 15 minutes reuses results in this tab. Salary and posting-date filters apply to public and imported jobs when comparable data is available. On-demand boards use title and location. Lever searches one employer at a time. Adzuna and JSearch use U.S. results. Salary uses Remote OK’s reported figures and Jobicy’s annual USD ranges. Remotive pay is displayed as published. Listings without comparable pay are excluded when a range is set.</p></section>
+  <div class="grid"><section class="panel"><div class="heading"><h2 id="job-results" tabindex="-1">${imported ? "Imported job results" : "Job results"}</h2>${onDemand || imported ? "" : `<button class="secondary" data-act="refresh" ${refreshing ? "disabled" : ""}>Refresh now</button>`}</div>
+  <p class="muted feed-status" role="status">${esc(status)}${!onDemand && !imported && feedError ? "<br>" + esc(feedError) : ""}${!onDemand && !imported && updated ? "<br>Last updated · " + esc(updated) : ""}</p>
+  ${jobs.map((job) => `<div class="row"><div><h3>${esc(job.title)}</h3><small>${esc(job.company)} · ${esc(job.location)} · ${esc(job.source)}${job.postedAt ? " · " + esc(new Date(job.postedAt).toLocaleDateString()) : job.postedLabel ? " · " + esc(job.postedLabel) : ""}<br>${esc(job.salaryText || payLabel(job))}${job.source === "Adzuna" ? ' <a class="adzuna-source" href="https://www.adzuna.com/" target="_blank" rel="noopener noreferrer">Adzuna</a>' : ""}</small></div><div class="inline">${urlLink(job.url, onDemand || imported ? "Open posting" : "View on " + esc(job.source))}<button data-act="import" data-id="${esc(job.id)}" ${alreadySaved(job) ? "disabled" : ""}>${alreadySaved(job) ? "Saved" : "Save"}</button></div></div>`).join("")}${pagination}${onDemand && remoteResults.cursor ? `<div class="actions"><button class="secondary" data-act="source-more" ${remoteResults.loading ? "disabled" : ""}>Load more ${esc(source)}</button></div>` : ""}</section>
   <section class="panel guide"><h2>Search more boards</h2><p>Use your title and location to find remote, hybrid, and on-site roles. Save a posting here to track it.</p><div class="actions"><a class="button" href="https://www.google.com/search?${esc(google)}" target="_blank" rel="noopener noreferrer">Open Google Jobs</a>${urlLink("https://www.linkedin.com/jobs/search/?" + params, "LinkedIn Jobs")}${urlLink("https://www.indeed.com/jobs?" + new URLSearchParams({ q: keyword, l: location }), "Indeed")}${urlLink("https://www.dice.com/jobs?" + new URLSearchParams({ q: keyword, location }), "Dice")}${urlLink("https://wellfound.com/jobs", "Wellfound")}${urlLink("https://www.themuse.com/search", "The Muse")}${urlLink("https://www.usajobs.gov/Search/Results?" + new URLSearchParams({ k: keyword, l: location }), "USAJOBS")}</div><button class="secondary" data-act="add">Add a posting</button><p class="muted feed-status">The in-app feeds refresh every 24 hours while NextRole is open and checks again when you return.</p></section></div>`;
 }
 const alreadySaved = (job) =>
-  state.jobs.some((item) => item.id === job.id || safe(item.url) === job.url);
+  state.jobs.some(
+    (item) => item.id === job.id || (job.url && safe(item.url) === job.url),
+  );
 function exportWorkspace() {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(
@@ -324,6 +353,7 @@ document.addEventListener("click", async (event) => {
   )
     void loadJobSource(true);
   if (act === "refresh") void refreshFeed(true, renderFeed);
+  if (act === "browse-imported") browseImportedJobs();
   if (act === "tracker-page") {
     trackerPage = Number(id);
     render();
@@ -338,10 +368,12 @@ document.addEventListener("click", async (event) => {
     const listing = (
       onDemandSources.includes(search.source)
         ? remoteResults.jobs
-        : availableJobs()
+        : search.source === importedSource
+          ? importedJobs()
+          : availableJobs()
     ).find((item) => item.id === id);
     if (listing && !alreadySaved(listing)) {
-      state.jobs.unshift(listing);
+      state.jobs.unshift(structuredClone(listing));
       persist();
       button.textContent = "Saved";
       button.disabled = true;
@@ -646,13 +678,14 @@ document.addEventListener("change", async (event) => {
     try {
       const { jobs, duplicates, invalid } = collectJobs(
         await readJobFile(file),
-        state.jobs,
+        importedJobs(),
       );
       if (jobs.length) {
-        replaceWorkspace({ ...state, jobs: [...jobs, ...state.jobs] });
-        trackerFilter = "All";
-        trackerPage = 1;
-        render();
+        replaceWorkspace({
+          ...state,
+          importedJobs: [...jobs, ...importedJobs()],
+        });
+        if (location.hash === "#discover") browseImportedJobs();
       }
       notify(
         `Imported ${jobs.length} jobs. Skipped ${duplicates} duplicates and ${invalid} incomplete rows.`,

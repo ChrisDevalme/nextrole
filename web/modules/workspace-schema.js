@@ -1,8 +1,8 @@
 export function isWorkspace(value) {
   const text = (input) => typeof input === "string";
-  return (
-    Array.isArray(value?.jobs) &&
-    value.jobs.every(
+  const jobs = (items) =>
+    Array.isArray(items) &&
+    items.every(
       (job) =>
         text(job?.id) &&
         text(job.title) &&
@@ -13,7 +13,10 @@ export function isWorkspace(value) {
         ) &&
         Array.isArray(job.log) &&
         job.log.every((entry) => text(entry?.message)),
-    ) &&
+    );
+  return (
+    jobs(value?.jobs) &&
+    (value.importedJobs === undefined || jobs(value.importedJobs)) &&
     Array.isArray(value.tasks) &&
     value.tasks.every(
       (task) => text(task?.id) && text(task.title) && text(task.date),

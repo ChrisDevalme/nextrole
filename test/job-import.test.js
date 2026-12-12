@@ -21,3 +21,29 @@ test("imports report-style CSV columns and skips duplicate or incomplete jobs", 
   assert.equal(result.jobs[1].url, "https://example.com/role");
   assert.equal(collectJobs(data, result.jobs).duplicates, 3);
 });
+
+test("imported listings can persist in a workspace without becoming applications", async () => {
+  const { isWorkspace } = await import("../web/modules/workspace-schema.js");
+  const workspace = {
+    jobs: [],
+    tasks: [],
+    base: "",
+    linkedin: "",
+    variants: {},
+  };
+  const { jobs } = collectJobs(
+    [
+      ["Job Title", "Employer"],
+      ["Engineer", "Acme"],
+    ],
+    [],
+  );
+  assert.equal(isWorkspace(workspace), true);
+  const restored = JSON.parse(
+    JSON.stringify({ ...workspace, importedJobs: jobs }),
+  );
+  assert.equal(isWorkspace(restored), true);
+  assert.equal(restored.jobs.length, 0);
+  assert.equal(restored.importedJobs[0].title, "Engineer");
+  assert.equal(isWorkspace({ ...workspace, importedJobs: [{}] }), false);
+});
