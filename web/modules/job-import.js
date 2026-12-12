@@ -16,6 +16,8 @@ const columns = {
   date: ["dateposted", "posteddate", "postedat"],
   salaryText: ["salary", "salaryrange", "pay"],
   description: ["jobdescription", "description"],
+  track: ["jobtrack", "track"],
+  specialty: ["jobspecialty", "specialty", "speciality"],
 };
 
 const headerKey = (value) =>
@@ -83,6 +85,15 @@ export function collectJobs(
   const withoutUrl = new Set(
     existing.filter((job) => !postingKey(job.url)).map(detailsKey),
   );
+  const matchingExisting = new Map();
+  const existingWithoutUrl = new Map();
+  for (const job of existing) {
+    const key = postingKey(job.url);
+    if (key) matchingExisting.set(key, job);
+    else existingWithoutUrl.set(detailsKey(job), job);
+    matchingExisting.set(detailsKey(job), job);
+  }
+  const updates = new Map();
   const jobs = [];
   let duplicates = 0;
   let invalid = 0;
@@ -99,9 +110,26 @@ export function collectJobs(
     const url = safe(get("url", 2048)) || safe(get("secondary", 2048));
     const key = postingKey(url);
     const signature = detailsKey({ title, company, location });
+    const track = get("track", 160);
+    const specialty = get("specialty", 160);
+    const classifications = {
+      ...(track ? { track } : {}),
+      ...(specialty ? { specialty } : {}),
+    };
     if (
       key ? urls.has(key) || withoutUrl.has(signature) : details.has(signature)
     ) {
+      const match =
+        matchingExisting.get(key) ||
+        (key
+          ? existingWithoutUrl.get(signature)
+          : matchingExisting.get(signature));
+      if (
+        match &&
+        ((track && track !== match.track) ||
+          (specialty && specialty !== match.specialty))
+      )
+        updates.set(match.id, { ...updates.get(match.id), ...classifications });
       duplicates++;
       continue;
     }
@@ -125,13 +153,14 @@ export function collectJobs(
       description: get("description", 40000),
       ...(Number.isFinite(postedAt) ? { postedAt } : {}),
       ...(salaryText ? { salaryText } : {}),
+      ...classifications,
       source: "File",
       status: "Saved",
       contacts: [],
       log: [],
     });
   }
-  return { jobs, duplicates, invalid };
+  return { jobs, duplicates, invalid, updates };
 }
 
 export async function readJobFile(file) {

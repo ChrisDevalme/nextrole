@@ -47,3 +47,30 @@ test("imported listings can persist in a workspace without becoming applications
   assert.equal(restored.importedJobs[0].title, "Engineer");
   assert.equal(isWorkspace({ ...workspace, importedJobs: [{}] }), false);
 });
+
+test("reimport adds classifications without duplicating jobs and filters combine correctly", async () => {
+  const { matchingJobs } = await import("../web/modules/search.js");
+  const rows = [
+    ["Job Title", "Employer", "Job Track", "Job Specialty", "Posting URL"],
+    ["Engineer", "Acme", "Technology", "Software", "https://example.com/1"],
+    ["Analyst", "Acme", "Business", "Finance", "https://example.com/2"],
+    ["Auditor", "Acme", "Business", "Compliance", "https://example.com/3"],
+  ];
+  const { jobs } = collectJobs(rows, []);
+  const older = jobs.map(({ track, specialty, ...job }) => job);
+  const reimport = collectJobs(rows, older);
+  assert.equal(reimport.jobs.length, 0);
+  assert.equal(reimport.updates.size, 3);
+  assert.deepEqual(reimport.updates.get(jobs[0].id), {
+    track: "Technology",
+    specialty: "Software",
+  });
+  const matched = matchingJobs(jobs, {
+    tracks: ["Technology", "Business"],
+    specialties: ["Software", "Finance"],
+  });
+  assert.deepEqual(
+    matched.map((job) => job.title),
+    ["Engineer", "Analyst"],
+  );
+});

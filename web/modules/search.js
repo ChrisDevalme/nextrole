@@ -36,6 +36,9 @@ export function matchingJobs(jobs, search, now = Date.now()) {
             (job.minPay ?? job.maxPay) <= max));
       return (
         (!search.source || job.source === search.source) &&
+        (!search.tracks?.length || search.tracks.includes(job.track)) &&
+        (!search.specialties?.length ||
+          search.specialties.includes(job.specialty)) &&
         (titleMatch || relatedEngineering) &&
         location.every((term) =>
           locationWords.some((word) => word.startsWith(term)),

@@ -81,6 +81,8 @@ let search = {
   minPay: "",
   maxPay: "",
   fresh: false,
+  tracks: [],
+  specialties: [],
   source: "",
   employer: "",
 };
@@ -138,10 +140,33 @@ function browseImportedJobs() {
     minPay: "",
     maxPay: "",
     fresh: false,
+    tracks: [],
+    specialties: [],
   };
   resultPage = 1;
   render();
   document.querySelector("#job-results")?.focus();
+}
+
+function importedFilters(visible) {
+  const group = (label, field, name) => {
+    const values = [
+      ...new Set(
+        importedJobs()
+          .map((job) => job[field])
+          .filter(Boolean),
+      ),
+    ].sort((a, b) => a.localeCompare(b));
+    return values.length
+      ? `<fieldset><legend>${label}</legend>${values
+          .map(
+            (value) =>
+              `<label class="check"><input type="checkbox" name="${name}" value="${esc(value)}" ${search[name]?.includes(value) ? "checked" : ""}>${esc(value)}</label>`,
+          )
+          .join("")}</fieldset>`
+      : "";
+  };
+  return `<div id="imported-filters" ${visible ? "" : "hidden"}><details ${search.tracks?.length || search.specialties?.length ? "open" : ""}><summary>Job Track and Job Specialty filters</summary><div class="search-fields">${group("Job Track", "track", "tracks")}${group("Job Specialty", "specialty", "specialties")}</div></details></div>`;
 }
 
 function discover() {
@@ -151,7 +176,9 @@ function discover() {
     ? remoteResults.jobs
     : matchingJobs(
         imported ? importedJobs() : availableJobs(),
-        imported ? { ...search, source: "" } : search,
+        imported
+          ? { ...search, source: "" }
+          : { ...search, tracks: [], specialties: [] },
       );
   const totalPages = Math.max(1, Math.ceil(allJobs.length / pageSize));
   resultPage = Math.min(resultPage, totalPages);
@@ -204,11 +231,12 @@ function discover() {
   <label>Minimum salary<input type="number" name="minPay" value="${esc(minPay)}" min="1" step="1" placeholder="e.g. 100000"></label>
   <label>Maximum salary<input type="number" name="maxPay" value="${esc(maxPay)}" min="1" step="1" placeholder="Any maximum"></label>
   <label>Job board<select name="source"><option value="">All public feeds</option><option ${imported ? "selected" : ""}>${importedSource}</option><optgroup label="Public feeds">${feedSources.map((board) => `<option ${source === board.name ? "selected" : ""}>${board.name}</option>`).join("")}</optgroup><optgroup label="On-demand boards">${onDemandSources.map((name) => `<option ${source === name ? "selected" : ""}>${name}</option>`).join("")}</optgroup></select></label><label id="lever-employer-field" ${source === "Lever" ? "" : "hidden"}>Lever employer slug<input name="employer" value="${esc(search.employer || "")}" placeholder="e.g. the name after jobs.lever.co/"></label></div>
+  ${importedJobs().length ? importedFilters(imported) : ""}
   <label class="check filter-check"><input type="checkbox" name="fresh" ${fresh ? "checked" : ""}>Posted in the last 24 hours</label><div><button>Search</button></div></form>
   <p class="muted feed-status">On-demand boards run only when selected and searched. Repeating the same search or page within 15 minutes reuses results in this tab. Salary and posting-date filters apply to public and imported jobs when comparable data is available. On-demand boards use title and location. Lever searches one employer at a time. Adzuna and JSearch use U.S. results. Salary uses Remote OK’s reported figures and Jobicy’s annual USD ranges. Remotive pay is displayed as published. Listings without comparable pay are excluded when a range is set.</p></section>
   <div class="grid"><section class="panel"><div class="heading"><h2 id="job-results" tabindex="-1">${imported ? "Imported job results" : "Job results"}</h2>${onDemand || imported ? "" : `<button class="secondary" data-act="refresh" ${refreshing ? "disabled" : ""}>Refresh now</button>`}</div>
   <p class="muted feed-status" role="status">${esc(status)}${!onDemand && !imported && feedError ? "<br>" + esc(feedError) : ""}${!onDemand && !imported && updated ? "<br>Last updated · " + esc(updated) : ""}</p>
-  ${jobs.map((job) => `<div class="row"><div><h3>${esc(job.title)}</h3><small>${esc(job.company)} · ${esc(job.location)} · ${esc(job.source)}${job.postedAt ? " · " + esc(new Date(job.postedAt).toLocaleDateString()) : job.postedLabel ? " · " + esc(job.postedLabel) : ""}<br>${esc(job.salaryText || payLabel(job))}${job.source === "Adzuna" ? ' <a class="adzuna-source" href="https://www.adzuna.com/" target="_blank" rel="noopener noreferrer">Adzuna</a>' : ""}</small></div><div class="inline">${urlLink(job.url, onDemand || imported ? "Open posting" : "View on " + esc(job.source))}<button data-act="import" data-id="${esc(job.id)}" ${alreadySaved(job) ? "disabled" : ""}>${alreadySaved(job) ? "Saved" : "Save"}</button></div></div>`).join("")}${pagination}${onDemand && remoteResults.cursor ? `<div class="actions"><button class="secondary" data-act="source-more" ${remoteResults.loading ? "disabled" : ""}>Load more ${esc(source)}</button></div>` : ""}</section>
+  ${jobs.map((job) => `<div class="row"><div><h3>${esc(job.title)}</h3><small>${esc(job.company)} · ${esc(job.location)} · ${esc(job.source)}${imported && job.track ? " · " + esc(job.track) : ""}${imported && job.specialty ? " · " + esc(job.specialty) : ""}${job.postedAt ? " · " + esc(new Date(job.postedAt).toLocaleDateString()) : job.postedLabel ? " · " + esc(job.postedLabel) : ""}<br>${esc(job.salaryText || payLabel(job))}${job.source === "Adzuna" ? ' <a class="adzuna-source" href="https://www.adzuna.com/" target="_blank" rel="noopener noreferrer">Adzuna</a>' : ""}</small></div><div class="inline">${urlLink(job.url, onDemand || imported ? "Open posting" : "View on " + esc(job.source))}<button data-act="import" data-id="${esc(job.id)}" ${alreadySaved(job) ? "disabled" : ""}>${alreadySaved(job) ? "Saved" : "Save"}</button></div></div>`).join("")}${pagination}${onDemand && remoteResults.cursor ? `<div class="actions"><button class="secondary" data-act="source-more" ${remoteResults.loading ? "disabled" : ""}>Load more ${esc(source)}</button></div>` : ""}</section>
   <section class="panel guide"><h2>Search more boards</h2><p>Use your title and location to find remote, hybrid, and on-site roles. Save a posting here to track it.</p><div class="actions"><a class="button" href="https://www.google.com/search?${esc(google)}" target="_blank" rel="noopener noreferrer">Open Google Jobs</a>${urlLink("https://www.linkedin.com/jobs/search/?" + params, "LinkedIn Jobs")}${urlLink("https://www.indeed.com/jobs?" + new URLSearchParams({ q: keyword, l: location }), "Indeed")}${urlLink("https://www.dice.com/jobs?" + new URLSearchParams({ q: keyword, location }), "Dice")}${urlLink("https://wellfound.com/jobs", "Wellfound")}${urlLink("https://www.themuse.com/search", "The Muse")}${urlLink("https://www.usajobs.gov/Search/Results?" + new URLSearchParams({ k: keyword, l: location }), "USAJOBS")}</div><button class="secondary" data-act="add">Add a posting</button><p class="muted feed-status">The in-app feeds refresh every 24 hours while NextRole is open and checks again when you return.</p></section></div>`;
 }
 const alreadySaved = (job) =>
@@ -280,6 +308,10 @@ function renderFeed() {
   const filters = document.querySelector("#search-form");
   const active = document.activeElement;
   const draft = filters ? formData(filters) : null;
+  const selections = filters ? new FormData(filters) : null;
+  const filterDetailsOpen = filters?.querySelector(
+    "#imported-filters details",
+  )?.open;
   render();
   if (!draft) return;
   const updated = document.querySelector("#search-form");
@@ -292,8 +324,22 @@ function renderFeed() {
   updated.querySelector("#lever-employer-field").hidden =
     draft.source !== "Lever";
   updated.elements.fresh.checked = Boolean(draft.fresh);
-  if (filters.contains(active) && active.name)
-    updated.elements[active.name]?.focus();
+  const importedFields = updated.querySelector("#imported-filters");
+  if (importedFields) {
+    importedFields.hidden = draft.source !== importedSource;
+    importedFields.querySelector("details").open = filterDetailsOpen;
+    for (const input of importedFields.querySelectorAll("input"))
+      input.checked = selections.getAll(input.name).includes(input.value);
+  }
+  if (filters.contains(active) && active.name) {
+    [...updated.elements]
+      .find(
+        (input) =>
+          input.name === active.name &&
+          (active.type !== "checkbox" || input.value === active.value),
+      )
+      ?.focus();
+  }
 }
 document.addEventListener("click", async (event) => {
   const button = event.target.closest("button[data-act]");
@@ -501,6 +547,14 @@ document.addEventListener("submit", (event) => {
       location: filters.location.trim(),
       employer: filters.employer.trim(),
       fresh: Boolean(filters.fresh),
+      tracks:
+        filters.source === importedSource
+          ? new FormData(form).getAll("tracks")
+          : [],
+      specialties:
+        filters.source === importedSource
+          ? new FormData(form).getAll("specialties")
+          : [],
     };
     try {
       localStorage.setItem(accountSearchKey, JSON.stringify(search));
@@ -654,6 +708,8 @@ document.addEventListener("change", async (event) => {
   if (input.form?.id === "search-form" && input.name === "source") {
     input.form.querySelector("#lever-employer-field").hidden =
       input.value !== "Lever";
+    const importedFields = input.form.querySelector("#imported-filters");
+    if (importedFields) importedFields.hidden = input.value !== importedSource;
   }
   if (input.id === "tracker-filter") {
     trackerFilter = input.value;
@@ -676,19 +732,24 @@ document.addEventListener("change", async (event) => {
     const file = input.files[0];
     input.disabled = true;
     try {
-      const { jobs, duplicates, invalid } = collectJobs(
+      const { jobs, duplicates, invalid, updates } = collectJobs(
         await readJobFile(file),
         importedJobs(),
       );
-      if (jobs.length) {
+      if (jobs.length || updates.size) {
         replaceWorkspace({
           ...state,
-          importedJobs: [...jobs, ...importedJobs()],
+          importedJobs: [
+            ...jobs,
+            ...importedJobs().map((job) =>
+              updates.has(job.id) ? { ...job, ...updates.get(job.id) } : job,
+            ),
+          ],
         });
         if (location.hash === "#discover") browseImportedJobs();
       }
       notify(
-        `Imported ${jobs.length} jobs. Skipped ${duplicates} duplicates and ${invalid} incomplete rows.`,
+        `Imported ${jobs.length} jobs. Updated ${updates.size} existing jobs. Skipped ${duplicates - updates.size} duplicates and ${invalid} incomplete rows.`,
       );
     } catch (error) {
       notify("Could not import jobs. " + error.message);
