@@ -1,3 +1,4 @@
+import { jobImportBundle } from "./job-import-bundle.js";
 import { readFile, readdir } from "node:fs/promises";
 import { extname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -54,6 +55,11 @@ const authClient = await build({
 assets["/vendor/auth-client.js"] = {
   type: types[".js"],
   body: authClient.outputFiles[0].text,
+};
+
+assets["/vendor/job-import.js"] = {
+  type: types[".js"],
+  body: await jobImportBundle(),
 };
 
 await build({

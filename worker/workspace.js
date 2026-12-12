@@ -43,13 +43,13 @@ export async function workspaceApi(request, database, origin) {
         403,
       );
     }
-    const { workspace, revision } = (await readBody(request)) ?? {};
+    const { workspace, revision } = (await readBody(request, 1_900_000)) ?? {};
     if (
       !Number.isSafeInteger(revision) ||
       revision < 0 ||
       !isWorkspace(workspace)
     ) {
-      return json({ error: "The backup is invalid or exceeds 1 MB." }, 400);
+      return json({ error: "The backup is invalid or exceeds 1.9 MB." }, 400);
     }
     const data = JSON.stringify(workspace);
     const statement =

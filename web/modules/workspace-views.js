@@ -51,8 +51,19 @@ export function overview() {
       .slice(0, 4),
   )}</section></div>`;
 }
-export function tracker(trackerFilter) {
-  return `<h1>Applications</h1><p class="muted">Track each opportunity from saved posting to offer.</p><section class="panel"><div class="heading"><label class="inline">Stage <select id="tracker-filter">${["All", ...statuses].map((status) => `<option ${status === trackerFilter ? "selected" : ""}>${status}</option>`).join("")}</select></label>${state.jobs.some((job) => job.source === "Sample") ? '<button class="secondary" data-act="remove-demo">Remove sample jobs</button>' : ""}</div>${jobRows(state.jobs.filter((job) => trackerFilter === "All" || job.status === trackerFilter))}</section>`;
+export function tracker(trackerFilter, requestedPage) {
+  const jobs = state.jobs.filter(
+    (job) => trackerFilter === "All" || job.status === trackerFilter,
+  );
+  const pageSize = 50;
+  const pages = Math.max(1, Math.ceil(jobs.length / pageSize));
+  const page = Math.min(requestedPage, pages);
+  const start = (page - 1) * pageSize;
+  const pagination =
+    pages > 1
+      ? `<nav class="inline job-pages" aria-label="Application pages"><button class="secondary" data-act="tracker-page" data-id="${page - 1}" ${page === 1 ? "disabled" : ""}>Previous</button><span>Page ${page} of ${pages} · ${jobs.length} jobs</span><button class="secondary" data-act="tracker-page" data-id="${page + 1}" ${page === pages ? "disabled" : ""}>Next</button></nav>`
+      : "";
+  return `<h1 id="applications-heading" tabindex="-1">Applications</h1><p class="muted">Track each opportunity from saved posting to offer.</p><label class="stack">Import jobs from CSV or Excel<input type="file" id="import-jobs" accept=".csv,.xlsx"><small>Use Job Title and Employer or Company columns. Excel import reads the first sheet.</small></label><section class="panel"><div class="heading"><label class="inline">Stage <select id="tracker-filter">${["All", ...statuses].map((status) => `<option ${status === trackerFilter ? "selected" : ""}>${status}</option>`).join("")}</select></label>${state.jobs.some((job) => job.source === "Sample") ? '<button class="secondary" data-act="remove-demo">Remove sample jobs</button>' : ""}</div>${jobRows(jobs.slice(start, start + pageSize))}${pagination}</section>`;
 }
 function jobOptions(selected = "") {
   return state.jobs

@@ -1,3 +1,4 @@
+import { jobImportBundle } from "../scripts/job-import-bundle.js";
 import { createServer } from "node:http";
 import { mkdirSync, readFileSync, createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
@@ -94,6 +95,7 @@ const mime = {
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
 };
+const importScript = await jobImportBundle();
 createServer(async (req, res) => {
   try {
     if (req.headers.host !== "localhost:" + port)
@@ -102,6 +104,10 @@ createServer(async (req, res) => {
     if (path === "/api/workspace") return await workspaceApi(req, res);
     if (req.method !== "GET")
       return json(res, 405, { error: "Method unavailable" });
+    if (path === "/vendor/job-import.js") {
+      res.writeHead(200, { "Content-Type": mime[".js"] });
+      return res.end(importScript);
+    }
     const file = resolve(root, "." + (path === "/" ? "/index.html" : path));
     const type = mime[extname(file)];
     if (

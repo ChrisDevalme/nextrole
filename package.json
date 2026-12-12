@@ -17,6 +17,8 @@
     "prettier": "3.10.1"
   },
   "dependencies": {
-    "@supabase/auth-js": "2.119.2"
+    "@supabase/auth-js": "2.119.2",
+    "papaparse": "5.5.3",
+    "read-excel-file": "9.3.20"
   }
 }

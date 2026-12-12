@@ -1,3 +1,4 @@
+import { collectJobs, readJobFile } from "./modules/job-import.js";
 import { searchPeople } from "./modules/people-search.js";
 import {
   accountPanel,
@@ -85,6 +86,7 @@ let search = {
 };
 
 let trackerFilter = "All";
+let trackerPage = 1;
 const uuid = () => crypto.randomUUID();
 function persist() {
   try {
@@ -237,7 +239,7 @@ function render() {
   view.innerHTML = {
     overview,
     discover,
-    tracker: () => tracker(trackerFilter),
+    tracker: () => tracker(trackerFilter, trackerPage),
     outreach,
     resume,
     planner,
@@ -322,6 +324,11 @@ document.addEventListener("click", async (event) => {
   )
     void loadJobSource(true);
   if (act === "refresh") void refreshFeed(true, renderFeed);
+  if (act === "tracker-page") {
+    trackerPage = Number(id);
+    render();
+    document.querySelector("#applications-heading")?.focus();
+  }
   if (act === "page") {
     resultPage = Number(id);
     renderFeed();
@@ -618,6 +625,7 @@ document.addEventListener("change", async (event) => {
   }
   if (input.id === "tracker-filter") {
     trackerFilter = input.value;
+    trackerPage = 1;
     render();
   }
   if (input.id === "job-stage") {
@@ -631,6 +639,30 @@ document.addEventListener("change", async (event) => {
       input.checked;
     persist();
     render();
+  }
+  if (input.id === "import-jobs" && input.files[0]) {
+    const file = input.files[0];
+    input.disabled = true;
+    try {
+      const { jobs, duplicates, invalid } = collectJobs(
+        await readJobFile(file),
+        state.jobs,
+      );
+      if (jobs.length) {
+        replaceWorkspace({ ...state, jobs: [...jobs, ...state.jobs] });
+        trackerFilter = "All";
+        trackerPage = 1;
+        render();
+      }
+      notify(
+        `Imported ${jobs.length} jobs. Skipped ${duplicates} duplicates and ${invalid} incomplete rows.`,
+      );
+    } catch (error) {
+      notify("Could not import jobs. " + error.message);
+    } finally {
+      input.value = "";
+      input.disabled = false;
+    }
   }
   if (input.id === "import-workspace" && input.files[0]) {
     const file = input.files[0];

@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import Papa from "papaparse";
+import { collectJobs } from "../web/modules/job-import.js";
+
+test("imports report-style CSV columns and skips duplicate or incomplete jobs", () => {
+  const { data } = Papa.parse(
+    "Date Posted,City,Employer,Job Title,Salary,Main Link to Posting,Secondary Link\n" +
+      '2026-11-30,"Boston, MA",Acme,Engineer,$100000,https://www.indeed.com/viewjob?jk=abc&utm_source=report,\n' +
+      "2026-11-30,Boston,Acme,Engineer,,https://www.indeed.com/viewjob?jk=abc,\n" +
+      ",,Acme,,,,\n" +
+      ",Remote,Other,Designer,,javascript:alert(1),https://example.com/role",
+  );
+  const result = collectJobs(data, [], () => "id");
+  assert.equal(result.jobs.length, 2);
+  assert.equal(result.duplicates, 1);
+  assert.equal(result.invalid, 1);
+  assert.equal(result.jobs[0].postedAt, Date.UTC(2026, 10, 30));
+  assert.equal(result.jobs[0].salaryText, "$100000");
+  assert.equal(result.jobs[0].location, "Boston, MA");
+  assert.equal(result.jobs[1].url, "https://example.com/role");
+  assert.equal(collectJobs(data, result.jobs).duplicates, 3);
+});

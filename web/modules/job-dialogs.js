@@ -43,7 +43,7 @@ export function detail(job) {
     encodeURIComponent(job.company + " hiring manager " + job.title);
   dialog(
     job.title,
-    `<div class="detail"><p class="muted">${esc(job.company)} · ${esc(job.location || job.source)} · ${esc(job.source)}</p><label class="inline">Stage <select id="job-stage" data-id="${esc(job.id)}">${statuses.map((status) => `<option ${job.status === status ? "selected" : ""}>${status}</option>`).join("")}</select></label><div class="actions">${urlLink(job.url, "Open posting")}<button class="secondary" data-act="edit" data-id="${esc(job.id)}">Edit job</button><button data-act="tailor" data-id="${esc(job.id)}">Tailor resume</button><button class="secondary" data-act="task" data-id="${esc(job.id)}">Plan follow-up</button></div>
+    `<div class="detail"><p class="muted">${esc(job.company)} · ${esc(job.location || job.source)} · ${esc(job.source)}${job.postedAt ? " · Posted " + esc(new Date(job.postedAt).toLocaleDateString(undefined, { timeZone: "UTC" })) : ""}${job.salaryText ? " · " + esc(job.salaryText) : ""}</p><label class="inline">Stage <select id="job-stage" data-id="${esc(job.id)}">${statuses.map((status) => `<option ${job.status === status ? "selected" : ""}>${status}</option>`).join("")}</select></label><div class="actions">${urlLink(job.url, "Open posting")}<button class="secondary" data-act="edit" data-id="${esc(job.id)}">Edit job</button><button data-act="tailor" data-id="${esc(job.id)}">Tailor resume</button><button class="secondary" data-act="task" data-id="${esc(job.id)}">Plan follow-up</button></div>
   <h3>LinkedIn outreach</h3><div class="actions">${Object.entries(
     linkedinAudiences,
   )
