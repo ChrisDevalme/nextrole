@@ -448,10 +448,8 @@ document.addEventListener("click", async (event) => {
               ? "Job saved and posting details filled in."
               : "Job saved. The posting had no additional details.",
           );
-        } catch {
-          notify(
-            "Job saved. NextRole couldn’t read the posting. You can edit its details in Applications.",
-          );
+        } catch (error) {
+          notify("Job saved. " + error.message);
         }
       }
     }

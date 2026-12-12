@@ -158,7 +158,7 @@ export async function linkPreviewApi(request, origin, env = {}) {
         error:
           kind === "profile"
             ? "Enter a public LinkedIn /in/ profile link."
-            : "Use a direct LinkedIn, Indeed, Lever, Ashby, or Greenhouse posting link.",
+            : "Autofill needs a direct posting link from LinkedIn, Indeed, Lever, Ashby, or Greenhouse.",
       },
       400,
     );
