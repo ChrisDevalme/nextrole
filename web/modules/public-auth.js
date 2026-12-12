@@ -1,3 +1,4 @@
+import { authLanding, bindLandingDemo } from "./auth-landing.js";
 import { esc } from "./html.js";
 
 let client;
@@ -43,8 +44,7 @@ const modes = {
 
 function formMarkup(mode, status, email) {
   const signup = mode === "signup";
-  return `<section class="panel sign-in-panel">
-    <h1>${modes[mode]}</h1>
+  return `<h2 tabindex="-1">${modes[mode]}</h2>
     <p class="muted">Use your NextRole account to save your applications and resumes.</p>
     <form class="stack" id="public-auth-form">
       ${signup ? '<label>Username<input name="username" autocomplete="username" required maxlength="40" minlength="2"></label>' : ""}
@@ -53,34 +53,38 @@ function formMarkup(mode, status, email) {
       <button type="submit">${modes[mode]}</button>
     </form>
     <p class="muted" role="status" id="auth-status">${esc(status)}</p>
-    <div class="actions">
+    <div class="auth-options">
       ${mode === "signin" ? '<button type="button" class="secondary" data-auth-mode="signup">Create an account</button><button type="button" class="secondary" data-auth-mode="forgot">Forgot password?</button><button type="button" class="secondary" data-auth-mode="verify">Resend verification email</button>' : '<button type="button" class="secondary" data-auth-mode="signin">Back to sign in</button>'}
       ${mode === "signin" && config.google ? '<button type="button" class="secondary" data-auth-provider="google">Continue with Google</button>' : ""}
       ${mode === "signin" && config.linkedin ? '<button type="button" class="secondary" data-auth-provider="linkedin_oidc">Continue with LinkedIn</button>' : ""}
     </div>
-  </section>`;
+  `;
 }
 
 export function showPublicAuth(view, mode = "signin", status = "", email = "") {
   if (!client) {
-    view.innerHTML =
-      '<section class="panel sign-in-panel"><h1>NextRole accounts</h1><p>Account registration is unavailable until the site owner connects the authentication service.</p></section>';
+    view.innerHTML = authLanding(
+      "<h2>NextRole accounts</h2><p>Account registration is unavailable until the site owner connects the authentication service.</p>",
+    );
+    bindLandingDemo(view);
     return;
   }
 
-  view.innerHTML = formMarkup(mode, status, email);
+  view.innerHTML = authLanding(formMarkup(mode, status, email));
+  bindLandingDemo(view);
   const form = view.querySelector("#public-auth-form");
   const message = view.querySelector("#auth-status");
 
   for (const button of view.querySelectorAll("[data-auth-mode]")) {
-    button.addEventListener("click", () =>
+    button.addEventListener("click", () => {
       showPublicAuth(
         view,
         button.dataset.authMode,
         "",
         form.elements.email?.value ?? email,
-      ),
-    );
+      );
+      view.querySelector("#account h2")?.focus();
+    });
   }
   for (const button of view.querySelectorAll("[data-auth-provider]")) {
     button.addEventListener("click", async () => {

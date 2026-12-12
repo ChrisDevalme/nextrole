@@ -1,3 +1,4 @@
+import { authLanding, bindLandingDemo } from "./auth-landing.js";
 import { esc } from "./html.js";
 import {
   authHeaders,
@@ -71,8 +72,9 @@ export function showSignIn({ signedIn = false, failed = false } = {}) {
   const message = failed
     ? "NextRole couldn’t check your account. Try signing in again."
     : "Sign in to access the job search workspace connected to your account.";
-  document.querySelector("#view").innerHTML =
-    `<section class="panel sign-in-panel"><h1>Sign in to NextRole</h1>
+  const view = document.querySelector("#view");
+  view.innerHTML = authLanding(
+    `<h2>Sign in to NextRole</h2>
     <p class="muted">${message}</p>
     ${
       signedIn
@@ -80,7 +82,9 @@ export function showSignIn({ signedIn = false, failed = false } = {}) {
         : allowSitesSignIn
           ? '<a class="button" href="/signin-with-chatgpt?return_to=%2F" target="_top">Continue with ChatGPT</a>'
           : '<a class="button" href="/" target="_top">Open NextRole</a>'
-    }</section>`;
+    }`,
+  );
+  bindLandingDemo(view);
 }
 
 let signingOut = false;
