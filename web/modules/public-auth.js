@@ -49,7 +49,7 @@ function formMarkup(mode, status, email) {
     <form class="stack" id="public-auth-form">
       ${signup ? '<label>Username<input name="username" autocomplete="username" required maxlength="40" minlength="2"></label>' : ""}
       ${mode !== "reset" ? `<label>Email<input name="email" type="email" autocomplete="email" required maxlength="254" value="${esc(email)}"></label>` : ""}
-      ${!["forgot", "verify"].includes(mode) ? `<label>${mode === "reset" ? "New password" : "Password"}<input name="password" type="password" autocomplete="${mode === "signin" ? "current-password" : "new-password"}" required maxlength="128" ${mode !== "signin" ? 'minlength="12"' : ""}></label>` : ""}
+      ${!["forgot", "verify"].includes(mode) ? `<label>${mode === "reset" ? "New password" : "Password"}<input name="password" type="password" autocomplete="${mode === "signin" ? "current-password" : "new-password"}" required maxlength="128" ${mode !== "signin" ? 'minlength="6"' : ""}></label>` : ""}
       <button type="submit">${modes[mode]}</button>
     </form>
     <p class="muted" role="status" id="auth-status">${esc(status)}</p>
