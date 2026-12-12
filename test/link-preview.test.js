@@ -253,3 +253,23 @@ test("blocked LinkedIn profiles use Kytro and strip tracking parameters", async 
   });
   assert.equal(fetch.mock.callCount(), 2);
 });
+
+test("saved-job preview reuses the authenticated lookup and preserves plain text", async (t) => {
+  const { previewJob } = await import("../web/modules/link-preview.js");
+  const url = "https://www.linkedin.com/jobs/view/123";
+  const fetch = t.mock.method(globalThis, "fetch", async (path, options) => {
+    assert.equal(path, "/api/link-preview");
+    assert.deepEqual(JSON.parse(options.body), { kind: "job", url });
+    return Response.json({
+      title: "Engineer",
+      company: "Acme",
+      location: "Remote",
+      description: "Build tools\nWork with the team.",
+      descriptionIsPlainText: true,
+    });
+  });
+  const fields = await previewJob(url);
+  assert.equal(fields.description, "Build tools\nWork with the team.");
+  assert.equal(fields.location, "Remote");
+  assert.equal(fetch.mock.callCount(), 1);
+});

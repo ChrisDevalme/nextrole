@@ -27,6 +27,7 @@ import {
 import { matchingJobs, payLabel } from "./modules/search.js";
 import {
   fillFromLink,
+  previewJob,
   generateOpening,
   updateOpeningCount,
 } from "./modules/link-preview.js";
@@ -419,11 +420,40 @@ document.addEventListener("click", async (event) => {
           : availableJobs()
     ).find((item) => item.id === id);
     if (listing && !alreadySaved(listing)) {
-      state.jobs.unshift(structuredClone(listing));
+      const saved = structuredClone(listing);
+      state.jobs.unshift(saved);
       persist();
       button.textContent = "Saved";
       button.disabled = true;
       notify("Job saved to Applications.");
+      if (
+        search.source === importedSource &&
+        saved.url &&
+        (!saved.description?.trim() || !saved.location?.trim())
+      ) {
+        notify("Job saved. Checking its posting for missing details…");
+        try {
+          const fields = await previewJob(saved.url);
+          const current = findJob(saved.id);
+          if (!current || current.url !== listing.url) return;
+          const missing = Object.entries(fields).filter(
+            ([field, value]) => value && !current[field]?.trim(),
+          );
+          if (missing.length) {
+            Object.assign(current, Object.fromEntries(missing));
+            persist();
+          }
+          notify(
+            missing.length
+              ? "Job saved and posting details filled in."
+              : "Job saved. The posting had no additional details.",
+          );
+        } catch {
+          notify(
+            "Job saved. NextRole couldn’t read the posting. You can edit its details in Applications.",
+          );
+        }
+      }
     }
   }
   if (act === "remove-demo") {

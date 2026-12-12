@@ -16,6 +16,47 @@ export function personalizeOpening(form, job) {
   updateOpeningCount(form);
 }
 
+async function requestLinkPreview(kind, url) {
+  const response = await fetch("/api/link-preview", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(await authHeaders()) },
+    body: JSON.stringify({ kind, url }),
+  });
+  const data = await response.json().catch(() => null);
+  if (response.status === 401)
+    throw new Error(
+      "Your NextRole session could not be verified. Sign in again, then retry the lookup.",
+    );
+  if (!response.ok || !data)
+    throw new Error(data?.error || "Link lookup is unavailable.");
+  return data;
+}
+
+function jobPreviewFields(data) {
+  let description = data.description || "";
+  if (!data.descriptionIsPlainText && description) {
+    const template = document.createElement("template");
+    template.innerHTML = description.replace(
+      /<\/(p|div|li|h[1-6])>|<br\s*\/?>/gi,
+      "$&\n",
+    );
+    template.content
+      .querySelectorAll("script, style")
+      .forEach((element) => element.remove());
+    description = template.content.textContent;
+  }
+  return {
+    title: data.title,
+    company: data.company,
+    location: data.location,
+    description: description.trim().slice(0, 40000),
+  };
+}
+
+export async function previewJob(url) {
+  return jobPreviewFields(await requestLinkPreview("job", url));
+}
+
 export async function fillFromLink(button, kind, job) {
   const form = button.form;
   const status = form.querySelector("[data-preview-status]");
@@ -29,40 +70,14 @@ export async function fillFromLink(button, kind, job) {
   status.textContent = "Reading the link…";
   button.disabled = true;
   try {
-    const response = await fetch("/api/link-preview", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...(await authHeaders()) },
-      body: JSON.stringify({ kind, url }),
-    });
-    const data = await response.json().catch(() => null);
-    if (response.status === 401)
-      throw new Error(
-        "Your NextRole session could not be verified. Sign in again, then retry the lookup.",
-      );
-    if (!response.ok || !data)
-      throw new Error(data?.error || "Link lookup is unavailable.");
+    const data = await requestLinkPreview(kind, url);
     if (input.value.trim() !== url) {
       status.textContent =
         "Link changed. Look up the new link to load details.";
       return;
     }
     if (kind === "job") {
-      const description = document.createElement("template");
-      description.innerHTML = data.description.replace(
-        /<\/(p|div|li|h[1-6])>|<br\s*\/?>/gi,
-        "$&\n",
-      );
-      description.content
-        .querySelectorAll("script, style")
-        .forEach((element) => element.remove());
-      for (const [field, value] of Object.entries({
-        title: data.title,
-        company: data.company,
-        location: data.location,
-        description: data.descriptionIsPlainText
-          ? data.description
-          : description.content.textContent.trim().slice(0, 40000),
-      })) {
+      for (const [field, value] of Object.entries(jobPreviewFields(data))) {
         if (value && !form.elements[field].value.trim())
           form.elements[field].value = value;
       }
